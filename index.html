@@ -1,0 +1,3488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Muse Teardown — 3D Architecture &amp; Security Comparison</title>
+  <meta name="description" content="Interactive 3D security teardown of Meta Muse Sentinel, eBPF egress bypasses, hardened microVM harness patterns, and side-by-side comparison with xAI Grok Bot and Anthropic Claude Duet." />
+
+  <!-- Pinned HTTPS Import Map: Three.js 0.188.0 -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <!-- Pinned HTTPS CDN: GSAP 3.15.1 + ScrollTrigger -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.15.1/gsap.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.15.1/ScrollTrigger.min.js" defer></script>
+
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --ink: #111827;
+      --muted: #4b5563;
+      --subtle: #6b7280;
+      --border: #e5e7eb;
+      --border-strong: #cbd5e1;
+      --accent: #0f766e;
+      --accent-hover: #0d625b;
+      --accent-soft: #f0fdfa;
+      --accent-border: #99f6e4;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.04);
+      --shadow-md: 0 10px 30px rgba(17, 24, 39, 0.06);
+      --shadow-lg: 0 22px 48px rgba(17, 24, 39, 0.08);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --container: 1240px;
+      --header-h: 60px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      background-image: radial-gradient(var(--border-strong) 0.75px, transparent 0.75px);
+      background-size: 24px 24px;
+      color: var(--ink);
+      overflow-x: clip;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* Typography helpers */
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--container);
+      margin-inline: auto;
+      padding-inline: 20px;
+    }
+
+    @media (max-width: 640px) {
+      .container { padding-inline: 16px; }
+    }
+
+    /* Focus rings */
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    /* Sticky Minimal Header */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      height: var(--header-h);
+      background: rgba(248, 249, 250, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-size: 0.95rem;
+      white-space: nowrap;
+    }
+
+    .brand-mark {
+      width: 22px;
+      height: 22px;
+      border: 1.5px solid var(--ink);
+      border-radius: 4px;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      background: var(--surface);
+    }
+
+    .brand-tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-links::-webkit-scrollbar { display: none; }
+
+    .nav-links a {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 500;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      white-space: nowrap;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--ink);
+      background: rgba(17, 24, 39, 0.04);
+    }
+
+    .header-mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--danger-border);
+      background: var(--danger-soft);
+      color: var(--danger);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .header-mode-pill[data-mode="hardened"] {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .header-mode-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    @media (max-width: 820px) {
+      .nav-links { display: none; }
+      .brand-tag { display: none; }
+    }
+
+    /* Section chrome */
+    section {
+      padding-block: 56px;
+      scroll-margin-top: calc(var(--header-h) + 12px);
+    }
+
+    .section-hairline {
+      border-top: 1px solid var(--border);
+    }
+
+    .section-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin: 0 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-kicker::before {
+      content: "";
+      width: 14px;
+      height: 1px;
+      background: var(--accent);
+      display: inline-block;
+    }
+
+    .section-title {
+      font-size: clamp(1.5rem, 2.8vw, 2.15rem);
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      margin: 0 0 10px;
+      color: var(--ink);
+    }
+
+    .section-lead {
+      color: var(--muted);
+      font-size: 0.98rem;
+      max-width: 72ch;
+      margin: 0 0 24px;
+    }
+
+    /* Hero section */
+    .hero {
+      padding-top: 40px;
+      padding-bottom: 32px;
+    }
+
+    .hero-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
+      gap: 28px;
+      align-items: end;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 900px) {
+      .hero-top {
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+    }
+
+    .hero-title {
+      font-size: clamp(2rem, 4.2vw, 3.2rem);
+      line-height: 1.06;
+      letter-spacing: -0.035em;
+      margin: 0 0 14px;
+      color: var(--ink);
+    }
+
+    .hero-sub {
+      font-size: clamp(0.98rem, 1.3vw, 1.1rem);
+      color: var(--muted);
+      margin: 0;
+      max-width: 60ch;
+    }
+
+    /* Quick Verdict Card */
+    .verdict-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .tablist-bar {
+      display: flex;
+      overflow-x: auto;
+      scrollbar-width: none;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-muted);
+      padding-inline: 4px;
+    }
+    .tablist-bar::-webkit-scrollbar { display: none; }
+
+    .tab-btn {
+      position: relative;
+      flex: none;
+      appearance: none;
+      background: transparent;
+      border: 0;
+      padding: 10px 14px;
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.15s ease;
+    }
+
+    .tab-btn:hover { color: var(--ink); }
+
+    .tab-btn[aria-selected="true"] {
+      color: var(--accent);
+    }
+
+    .tab-btn[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 8px 0 8px;
+      border-bottom: 2.5px solid var(--accent);
+    }
+
+    .verdict-body {
+      padding: 14px 16px;
+      font-size: 0.88rem;
+      color: var(--ink);
+    }
+
+    .verdict-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+      margin-bottom: 8px;
+    }
+
+    .verdict-body p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .verdict-body strong {
+      color: var(--ink);
+    }
+
+    /* 3D Architecture Workspace */
+    .stage-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+
+    .stage-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(248, 249, 250, 0.92);
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .seg-btn[aria-pressed="true"] {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .seg-btn[data-variant="vulnerable"][aria-pressed="true"] {
+      color: var(--danger);
+    }
+
+    .seg-btn[data-variant="hardened"][aria-pressed="true"] {
+      color: var(--accent);
+    }
+
+    @media (max-width: 560px) {
+      .stage-toolbar .segmented {
+        display: flex;
+        width: 100%;
+      }
+      .stage-toolbar .seg-btn {
+        flex: 1 1 0;
+        white-space: normal;
+        text-align: center;
+        padding: 6px 8px;
+        font-size: 0.72rem;
+        line-height: 1.25;
+      }
+      .replay-controls {
+        width: 100%;
+      }
+      .replay-controls .ctrl-btn {
+        flex: 1 1 auto;
+        text-align: center;
+      }
+    }
+
+    .replay-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .ctrl-btn:hover {
+      border-color: var(--ink);
+      background: var(--surface-muted);
+    }
+
+    .ctrl-btn.is-active {
+      background: var(--ink);
+      color: var(--surface);
+      border-color: var(--ink);
+    }
+
+    .ctrl-btn.is-danger {
+      border-color: var(--danger-border);
+      color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .ctrl-btn.is-danger.is-active {
+      background: var(--danger);
+      color: #ffffff;
+      border-color: var(--danger);
+    }
+
+    .ctrl-btn.is-accent {
+      border-color: var(--accent-border);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .ctrl-btn.is-accent.is-active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    /* Canvas Grid */
+    .stage-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(290px, 0.85fr);
+    }
+
+    @media (max-width: 960px) {
+      .stage-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .viewport-wrap {
+      position: relative;
+      height: 520px;
+      min-height: 400px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(241,245,249,0.72) 100%);
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    @media (max-width: 960px) {
+      .viewport-wrap {
+        height: 400px;
+        min-height: 360px;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .viewport-wrap {
+        height: 340px;
+        min-height: 320px;
+      }
+    }
+
+    #vm-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: pan-y;
+    }
+
+    /* Projected 3D Labels */
+    .labels-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .slab-pin {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform: translate(-50%, -50%);
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid var(--border-strong);
+      color: var(--ink);
+      box-shadow: var(--shadow-sm);
+      white-space: nowrap;
+      pointer-events: auto;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .slab-pin:hover,
+    .slab-pin.is-selected {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .slab-pin[data-tone="danger"] {
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+    .slab-pin[data-tone="danger"].is-selected {
+      background: var(--danger-soft);
+      border-color: var(--danger);
+    }
+
+    @media (max-width: 520px) {
+      .slab-pin {
+        display: none;
+      }
+    }
+
+    /* Viewport corner telemetry */
+    .viewport-hud {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .hud-chip {
+      pointer-events: auto;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      box-shadow: var(--shadow-sm);
+      max-width: 78%;
+    }
+
+    .hud-chip strong {
+      color: var(--ink);
+    }
+
+    .hud-chip[data-state="danger"] {
+      border-color: var(--danger-border);
+      background: rgba(254, 242, 242, 0.94);
+      color: var(--danger);
+    }
+
+    .hud-chip[data-state="safe"] {
+      border-color: var(--accent-border);
+      background: rgba(240, 253, 250, 0.94);
+      color: var(--accent);
+    }
+
+    .waypoint-rail {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      z-index: 4;
+    }
+
+    .wp-btn {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 3px 7px;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .wp-btn:hover { color: var(--ink); border-color: var(--border-strong); }
+    .wp-btn.is-active {
+      background: var(--ink);
+      color: var(--surface);
+      border-color: var(--ink);
+    }
+
+    /* WebGL Fallback SVG */
+    .webgl-fallback {
+      display: none;
+      width: 100%;
+      height: 100%;
+      padding: 20px;
+      align-items: center;
+      justify-content: center;
+    }
+    .webgl-fallback.is-visible { display: flex; }
+
+    /* Inspector Sidebar */
+    .inspector {
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+    }
+
+    .inspector-head {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .inspector-head h2 {
+      font-size: 0.82rem;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .trust-tag {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      border: 1px solid var(--border);
+    }
+    .trust-tag[data-tone="danger"] {
+      color: var(--danger);
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+    }
+    .trust-tag[data-tone="accent"] {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+    .trust-tag[data-tone="amber"] {
+      color: var(--amber);
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+    }
+
+    .inspector-body {
+      padding: 16px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .inspector-body h3 {
+      margin: 0;
+      font-size: 1.08rem;
+      letter-spacing: -0.015em;
+    }
+
+    .inspector-summary {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .spec-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      border-top: 1px solid var(--border);
+    }
+
+    .spec-list li {
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.81rem;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .spec-key {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--subtle);
+      flex-shrink: 0;
+    }
+
+    .spec-val {
+      color: var(--ink);
+      font-weight: 500;
+      text-align: right;
+    }
+
+    .layer-strip {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .layer-chip {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .layer-chip:hover { color: var(--ink); border-color: var(--ink); }
+    .layer-chip[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--surface);
+      border-color: var(--ink);
+    }
+
+    /* Key Specs Ribbon */
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .metric-label {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--subtle);
+      margin-bottom: 4px;
+    }
+
+    .metric-value {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.015em;
+    }
+
+    .metric-note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    /* Scroll Waypoint Narrative Bar */
+    .waypoint-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .waypoint-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .waypoint-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .waypoint-card.is-active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .wp-num {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    .wp-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    .wp-desc {
+      font-size: 0.79rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    /* Module 2: Bypass Diff Grid */
+    .diff-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .diff-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+    }
+
+    .diff-card:hover {
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-md);
+      transform: translateY(-1px);
+    }
+
+    .diff-card.is-highlighted {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), var(--shadow-md);
+    }
+
+    .diff-head {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface-muted);
+    }
+
+    .diff-idx {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .diff-layer-tag {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .diff-pane {
+      padding: 12px 14px;
+      font-size: 0.84rem;
+    }
+
+    .diff-pane + .diff-pane {
+      border-top: 1px dashed var(--border);
+    }
+
+    .diff-pane-vuln {
+      background: rgba(254, 242, 242, 0.55);
+    }
+
+    .diff-pane-hard {
+      background: rgba(240, 253, 250, 0.55);
+      flex: 1;
+    }
+
+    .diff-label {
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+      display: inline-block;
+    }
+
+    .diff-pane-vuln .diff-label { color: var(--danger); }
+    .diff-pane-hard .diff-label { color: var(--accent); }
+
+    .diff-pane p {
+      margin: 0;
+      color: var(--ink);
+      line-height: 1.48;
+    }
+
+    .chain-banner {
+      margin-bottom: 18px;
+      background: var(--surface);
+      border: 1px solid var(--danger-border);
+      border-left: 4px solid var(--danger);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      align-items: start;
+    }
+
+    .chain-step {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+
+    .chain-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      color: var(--danger);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .chain-step strong {
+      display: block;
+      font-size: 0.84rem;
+      color: var(--ink);
+    }
+
+    .chain-step span {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    /* Module 3: OS Notification Leak Side Path */
+    .os-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+
+    .os-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-muted);
+    }
+
+    .os-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
+    }
+
+    @media (max-width: 860px) {
+      .os-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .os-diagram-wrap {
+      padding: 20px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fcfcfd;
+    }
+
+    @media (max-width: 860px) {
+      .os-diagram-wrap {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+        padding: 14px;
+      }
+    }
+
+    .os-diagram-wrap svg {
+      width: 100%;
+      max-width: 680px;
+      height: auto;
+      display: block;
+    }
+
+    .os-detail {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .os-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .os-status-pill[data-status="exposed"] {
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      color: var(--danger);
+    }
+
+    .os-status-pill[data-status="blocked"] {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+    }
+
+    .os-detail h3 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+
+    .os-detail p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .os-meta {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      display: grid;
+      gap: 8px;
+      font-size: 0.82rem;
+    }
+
+    .os-meta-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .os-meta-row span:first-child {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--subtle);
+    }
+
+    .os-meta-row strong {
+      text-align: right;
+      color: var(--ink);
+    }
+
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -28; }
+    }
+    .svg-flow-danger {
+      stroke-dasharray: 8 6;
+      animation: dashFlow 1.1s linear infinite;
+    }
+    .svg-flow-safe {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1.6s linear infinite;
+    }
+
+    /* Module 4: Comparison Matrix */
+    .matrix-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .table-wrapper {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sm);
+      overflow: auto;
+      max-inline-size: 100%;
+      container-type: inline-size;
+    }
+
+    .matrix-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.86rem;
+      text-align: left;
+    }
+
+    .matrix-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border-strong);
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .matrix-table tbody th {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      padding: 13px 14px;
+      font-weight: 700;
+      color: var(--ink);
+      vertical-align: top;
+      width: 155px;
+    }
+
+    .matrix-table tbody td {
+      border-bottom: 1px solid var(--border);
+      padding: 13px 14px;
+      color: var(--muted);
+      vertical-align: top;
+      line-height: 1.48;
+    }
+
+    .matrix-table tbody tr:last-child th,
+    .matrix-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .matrix-table tbody tr.is-focus-row th {
+      border-left: 3px solid var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .matrix-table tbody tr.is-focus-row td {
+      background: rgba(240, 253, 250, 0.35);
+      color: var(--ink);
+    }
+
+    .sort-btn {
+      appearance: none;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Stacked layout for narrow containers */
+    @container (width < 640px) {
+      .matrix-table,
+      .matrix-table thead,
+      .matrix-table tbody,
+      .matrix-table tr,
+      .matrix-table th,
+      .matrix-table td {
+        display: block;
+        width: 100%;
+      }
+
+      .matrix-table thead {
+        display: none;
+      }
+
+      .matrix-table tbody tr {
+        margin: 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        overflow: hidden;
+        width: auto;
+      }
+
+      .matrix-table tbody th {
+        position: static;
+        border-right: 0;
+        background: var(--surface-muted);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .matrix-table tbody td {
+        border-bottom: 1px solid var(--border);
+        padding: 10px 12px;
+      }
+
+      .matrix-table tbody td::before {
+        content: attr(data-label);
+        display: block;
+        font-family: var(--font-mono);
+        font-size: 0.66rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--subtle);
+        margin-bottom: 3px;
+      }
+    }
+
+    .matrix-footnote {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--subtle);
+    }
+
+    /* Module 5: Checklist */
+    .checklist-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .score-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex: 1;
+      min-width: 240px;
+    }
+
+    .score-badge {
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-muted);
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .score-badge[data-tier="complete"] {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
+    .score-badge[data-tier="partial"] {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+      color: var(--amber);
+    }
+
+    .progress-wrap {
+      flex: 1;
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      margin-bottom: 6px;
+      color: var(--muted);
+    }
+
+    .progress-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+
+    .checklist-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+    }
+
+    .check-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .check-card:hover {
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-md);
+    }
+
+    .check-card.is-checked {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+    }
+
+    .check-card input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .check-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--ink);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .check-detail {
+      font-size: 0.82rem;
+      color: var(--muted);
+      display: block;
+      margin-bottom: 8px;
+    }
+
+    .risk-chip {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--amber-soft);
+      color: var(--amber);
+      border: 1px solid var(--amber-border);
+    }
+
+    .check-card.is-checked .risk-chip {
+      background: #ffffff;
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+
+    /* Footer */
+    .site-footer {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding-block: 28px;
+      margin-top: 32px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .footer-meta {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--subtle);
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand">
+        <span class="brand-mark" aria-hidden="true">M3</span>
+        <span>muse-teardown</span>
+        <span class="brand-tag">Zero-Build · 3D</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#architecture">3D Architecture</a>
+        <a href="#bypasses">Bypass Diff</a>
+        <a href="#os-leak">OS Side-Path</a>
+        <a href="#matrix">Matrix</a>
+        <a href="#checklist">Checklist</a>
+      </nav>
+
+      <button type="button" id="header-mode-toggle" class="header-mode-pill" data-mode="vulnerable" aria-pressed="false" title="Toggle Vulnerable vs Hardened 3D Architecture">
+        <span class="header-mode-dot" aria-hidden="true"></span>
+        <span id="header-mode-label">Vulnerable</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero + Quick Verdict -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-top">
+          <div>
+            <p class="section-kicker">Always-On AI Agent Security Teardown</p>
+            <h1 class="hero-title">Inside Meta Muse&rsquo;s Secure VM, Sentinel &amp; the Egress Bypass Chain</h1>
+            <p class="hero-sub">
+              An exploded architectural comparison of Meta Muse (Muse Spark), xAI Grok Bot, and Anthropic Claude Duet—examining how <code>systemd-nspawn</code>, <code>hatch-authd</code>, and <code>cgroup</code> eBPF behave under real-world escape chains and hardened microVM defenses.
+            </p>
+          </div>
+
+          <div class="verdict-card" aria-label="Quick verdict by persona">
+            <div class="tablist-bar" role="tablist" aria-label="Persona verdict lens">
+              <button type="button" class="tab-btn" role="tab" id="verdict-tab-consumer" data-persona="consumer" aria-selected="true">Consumer</button>
+              <button type="button" class="tab-btn" role="tab" id="verdict-tab-architect" data-persona="architect" aria-selected="false">Security Architect</button>
+              <button type="button" class="tab-btn" role="tab" id="verdict-tab-buyer" data-persona="buyer" aria-selected="false">Buyer</button>
+            </div>
+            <div class="verdict-body" id="verdict-panel" role="tabpanel" aria-labelledby="verdict-tab-consumer" tabindex="0"></div>
+          </div>
+        </div>
+
+        <!-- Module 1: Exploded 3D Secure VM Scene -->
+        <div class="stage-shell" id="architecture">
+          <div class="stage-toolbar">
+            <div class="segmented" role="group" aria-label="Architecture isolation mode">
+              <button type="button" class="seg-btn" id="mode-btn-vulnerable" data-variant="vulnerable" aria-pressed="true">Vulnerable · Muse Sentinel</button>
+              <button type="button" class="seg-btn" id="mode-btn-hardened" data-variant="hardened" aria-pressed="false">Hardened · MicroVM + L7 Proxy</button>
+            </div>
+
+            <div class="replay-controls" role="group" aria-label="Packet replay controls">
+              <button type="button" class="ctrl-btn is-accent" id="btn-replay-authd">Replay hatch-authd Swap</button>
+              <button type="button" class="ctrl-btn is-danger" id="btn-replay-nebusec">Replay NebuSec 3-Step</button>
+              <button type="button" class="ctrl-btn" id="btn-toggle-play" aria-pressed="false">Pause</button>
+              <button type="button" class="ctrl-btn" id="btn-reset-view">Reset View</button>
+            </div>
+          </div>
+
+          <div class="stage-grid">
+            <div class="viewport-wrap" id="viewport-wrap">
+              <div class="waypoint-rail" aria-label="Camera waypoints">
+                <button type="button" class="wp-btn is-active" data-wp="overview">Overview</button>
+                <button type="button" class="wp-btn" data-wp="runtime">Runtime Cell</button>
+                <button type="button" class="wp-btn" data-wp="kernel">Kernel / eBPF</button>
+                <button type="button" class="wp-btn" data-wp="control">Control Plane</button>
+              </div>
+
+              <canvas id="vm-canvas" aria-label="Interactive 3D exploded diagram of the Secure VM architecture. Drag to orbit, scroll to zoom, click slabs to inspect."></canvas>
+              <div class="labels-overlay" id="labels-overlay" aria-hidden="false"></div>
+
+              <!-- Graceful SVG Fallback if WebGL unavailable -->
+              <div class="webgl-fallback" id="webgl-fallback" aria-label="Static architectural layer fallback diagram">
+                <svg viewBox="0 0 560 320" width="100%" height="100%" role="img" aria-label="Stacked layers: Runtime Cell, Shared Kernel/cgroup, Host Control Plane">
+                  <rect x="40" y="24" width="480" height="72" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5"/>
+                  <text x="60" y="54" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#b91c1c">LAYER 1 · RUNTIME CELL (UNTRUSTED)</text>
+                  <text x="60" y="76" font-family="ui-sans-serif, system-ui" font-size="12" fill="#4b5563">systemd-nspawn + bundled Chromium (IPC sandbox disabled) + custom tools</text>
+
+                  <rect x="40" y="122" width="480" height="68" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+                  <text x="60" y="150" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#b45309">LAYER 2 · SHARED LINUX KERNEL / CGROUP EBPF</text>
+                  <text x="60" y="172" font-family="ui-sans-serif, system-ui" font-size="12" fill="#4b5563">cgroup-scoped eBPF hook (bypassed after shared-kernel escape)</text>
+
+                  <rect x="40" y="216" width="480" height="76" rx="8" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.5"/>
+                  <text x="60" y="246" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#0f766e">LAYER 3 · HOST CONTROL PLANE (TRUSTED)</text>
+                  <text x="60" y="268" font-family="ui-sans-serif, system-ui" font-size="12" fill="#4b5563">Sentinel policy · hatch-authd surrogates · OOB approvals · connectors</text>
+                </svg>
+              </div>
+
+              <div class="viewport-hud">
+                <div class="hud-chip" id="telemetry-readout" data-state="safe">
+                  <strong>Idle · Orbit ready:</strong> Drag to rotate, click any slab or replay button.
+                </div>
+                <div class="hud-chip" id="dpr-indicator">
+                  DPR &le; 2
+                </div>
+              </div>
+            </div>
+
+            <aside class="inspector" aria-live="polite">
+              <div class="inspector-head">
+                <h2>Layer Inspector</h2>
+                <span class="trust-tag" id="inspector-trust" data-tone="danger">Untrusted</span>
+              </div>
+              <div class="inspector-body">
+                <h3 id="inspector-title">Runtime Cell (systemd-nspawn)</h3>
+                <p class="inspector-summary" id="inspector-summary"></p>
+                <ul class="spec-list" id="inspector-specs"></ul>
+              </div>
+              <div class="layer-strip" role="group" aria-label="Inspect architecture layers" id="layer-chips"></div>
+            </aside>
+          </div>
+        </div>
+
+        <!-- Scroll Waypoints & Quick Specs -->
+        <div class="waypoint-grid" id="waypoint-cards" aria-label="Interactive camera waypoints"></div>
+
+        <div class="metrics-strip">
+          <div class="metric-card">
+            <div class="metric-label">Meta Muse Tiers</div>
+            <div class="metric-value">$0 / $20 / $100 mo</div>
+            <div class="metric-note">Free requires card on file (~100M tokens/wk)</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Hardware Add-On</div>
+            <div class="metric-value">$299 Muse Charm</div>
+            <div class="metric-note">12 mo Verizon 5G included · US 18+</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">NebuSec Chain Status</div>
+            <div class="metric-value">Patched Nov 20, 2026</div>
+            <div class="metric-note">3-step PDF &rarr; GET/HEAD &rarr; cgroup escape</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Approval Grants</div>
+            <div class="metric-value">5 OOB Scopes</div>
+            <div class="metric-note">Allow once, task, site, always, deny</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Module 2: Egress Bypass Diff (Vulnerable vs Hardened) -->
+    <section id="bypasses" class="section-hairline">
+      <div class="container">
+        <p class="section-kicker">Egress Bypass Analysis</p>
+        <h2 class="section-title">Muse Sentinel Failure Modes vs. Hardened Harness Patterns</h2>
+        <p class="section-lead">
+          The NebuSec 3-step chain (patched Nov 20, 2026) demonstrated how an untrusted tool cell can evade a shared-kernel <code>cgroup</code> eBPF gate. Click any pattern below to highlight its corresponding boundary in the 3D scene above.
+        </p>
+
+        <div class="chain-banner" aria-label="NebuSec 3-step exploit chain">
+          <div class="chain-step">
+            <span class="chain-num">1</span>
+            <div>
+              <strong>Chromium PDF IPC Escape</strong>
+              <span>Outdated bundled Chromium ran with IPC sandbox disabled for PDF export.</span>
+            </div>
+          </div>
+          <div class="chain-step">
+            <span class="chain-num">2</span>
+            <div>
+              <strong>Bodiless Silent-Read Exfil</strong>
+              <span><code>GET</code>/<code>HEAD</code>/<code>OPTIONS</code> requests stayed under entropy and volume thresholds.</span>
+            </div>
+          </div>
+          <div class="chain-step">
+            <span class="chain-num">3</span>
+            <div>
+              <strong>Shared-Kernel cgroup Bypass</strong>
+              <span>Container-to-host escape stepped outside the <code>cgroup</code>-scoped eBPF hook.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="diff-grid" id="bypass-diff-grid"></div>
+      </div>
+    </section>
+
+    <!-- Module 3: OS Notification-Leak Side Path -->
+    <section id="os-leak" class="section-hairline">
+      <div class="container">
+        <p class="section-kicker">Client-Side Boundary Gap</p>
+        <h2 class="section-title">OS Notification-Leak Side Path</h2>
+        <p class="section-lead">
+          Sentinel and <code>hatch-authd</code> only protect traffic inside the cloud Secure VM. Toggle between mobile and desktop operating systems to inspect how local permissions read encrypted Signal messages outside the VM boundary.
+        </p>
+
+        <div class="os-shell">
+          <div class="os-topbar">
+            <div class="tablist-bar" role="tablist" aria-label="Operating system selector" style="border:0; background:transparent; padding:0;">
+              <button type="button" class="tab-btn" role="tab" id="os-tab-android" data-os="android" aria-selected="true">Android</button>
+              <button type="button" class="tab-btn" role="tab" id="os-tab-macos" data-os="macos" aria-selected="false">macOS</button>
+              <button type="button" class="tab-btn" role="tab" id="os-tab-ios" data-os="ios" aria-selected="false">iOS</button>
+            </div>
+            <span class="mono" style="font-size:0.72rem; color:var(--subtle);">Signal E2EE Message Boundary Test</span>
+          </div>
+
+          <div class="os-grid">
+            <div class="os-diagram-wrap">
+              <svg id="os-svg" viewBox="0 0 660 280" role="img" aria-label="Diagram comparing client OS permission leaks against the cloud Secure VM boundary">
+                <defs>
+                  <marker id="arrow-danger" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 Z" fill="#b91c1c"/>
+                  </marker>
+                  <marker id="arrow-accent" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 Z" fill="#0f766e"/>
+                  </marker>
+                  <marker id="arrow-muted" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 Z" fill="#6b7280"/>
+                  </marker>
+                </defs>
+
+                <!-- Cloud Perimeter -->
+                <rect x="380" y="24" width="256" height="232" rx="12" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.5" stroke-dasharray="6 4"/>
+                <text x="398" y="48" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#0f766e">CLOUD SECURE VM PERIMETER</text>
+
+                <rect x="404" y="70" width="208" height="62" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.5"/>
+                <text x="508" y="96" text-anchor="middle" font-family="ui-sans-serif, system-ui" font-size="12" font-weight="700" fill="#111827">Sentinel eBPF Gate</text>
+                <text x="508" y="114" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#4b5563">No visibility into device OS</text>
+
+                <rect x="404" y="156" width="208" height="72" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+                <text x="508" y="186" text-anchor="middle" font-family="ui-sans-serif, system-ui" font-size="12" font-weight="700" fill="#111827">hatch-authd + Runtime</text>
+                <text x="508" y="205" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#4b5563">Surrogate tokens only</text>
+
+                <!-- Client Device Outside Perimeter -->
+                <rect x="24" y="24" width="290" height="232" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+                <text x="42" y="48" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#4b5563" id="svg-device-label">USER DEVICE · ANDROID</text>
+
+                <!-- Signal App -->
+                <rect x="44" y="70" width="112" height="68" rx="8" fill="#f8f9fa" stroke="#111827" stroke-width="1.5"/>
+                <text x="100" y="99" text-anchor="middle" font-family="ui-sans-serif, system-ui" font-size="12" font-weight="700" fill="#111827">Signal (E2EE)</text>
+                <text x="100" y="118" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" fill="#4b5563">Decrypted on OS</text>
+
+                <!-- Muse Local App -->
+                <rect x="44" y="168" width="112" height="60" rx="8" fill="#f8f9fa" stroke="#111827" stroke-width="1.5"/>
+                <text x="100" y="194" text-anchor="middle" font-family="ui-sans-serif, system-ui" font-size="12" font-weight="700" fill="#111827">Muse Client</text>
+                <text x="100" y="212" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" fill="#4b5563" id="svg-perm-label">Notification Listener</text>
+
+                <!-- OS Surface / Sandbox Box -->
+                <rect x="190" y="70" width="104" height="158" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5" id="svg-os-box"/>
+                <text x="242" y="138" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#b91c1c" id="svg-os-status-1">OS</text>
+                <text x="242" y="155" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#b91c1c" id="svg-os-status-2">BYPASS</text>
+
+                <!-- Signal -> OS -> Muse Client Path -->
+                <path id="svg-path-1" d="M 156 104 L 186 104" fill="none" stroke="#b91c1c" stroke-width="2.2" marker-end="url(#arrow-danger)" class="svg-flow-danger"/>
+                <path id="svg-path-2" d="M 190 198 L 160 198" fill="none" stroke="#b91c1c" stroke-width="2.2" marker-end="url(#arrow-danger)" class="svg-flow-danger"/>
+
+                <!-- Bypass line straight to Cloud outside Sentinel -->
+                <path id="svg-path-bypass" d="M 294 212 C 340 212, 340 264, 495 264 L 508 232" fill="none" stroke="#b91c1c" stroke-width="2.2" marker-end="url(#arrow-danger)" class="svg-flow-danger"/>
+                <text id="svg-bypass-caption" x="348" y="254" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#b91c1c">Side-path outside Sentinel</text>
+
+                <!-- Blocked X mark for iOS -->
+                <g id="svg-ios-shield" style="display:none;">
+                  <circle cx="242" cy="104" r="14" fill="#f0fdfa" stroke="#0f766e" stroke-width="2"/>
+                  <path d="M 236 98 L 248 110 M 248 98 L 236 110" stroke="#0f766e" stroke-width="2.2" stroke-linecap="round"/>
+                </g>
+              </svg>
+            </div>
+
+            <div class="os-detail" id="os-detail-panel" role="tabpanel" aria-labelledby="os-tab-android" tabindex="0"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Module 4: Side-by-Side Comparison Matrix -->
+    <section id="matrix" class="section-hairline">
+      <div class="container">
+        <p class="section-kicker">Competitive Landscape</p>
+        <h2 class="section-title">Meta Muse vs. xAI Grok Bot vs. Anthropic Claude Duet</h2>
+        <p class="section-lead">
+          All figures, model names, quotas, and regional restrictions are grounded directly in <code>docs/content-data.md</code>. Switch persona tabs to highlight the rows that matter most to your evaluation.
+        </p>
+
+        <div class="matrix-controls">
+          <div class="segmented" role="group" aria-label="Persona highlight filter">
+            <button type="button" class="seg-btn matrix-persona-btn" data-persona="consumer" aria-pressed="true">Consumer</button>
+            <button type="button" class="seg-btn matrix-persona-btn" data-persona="architect" aria-pressed="false">Security Architect</button>
+            <button type="button" class="seg-btn matrix-persona-btn" data-persona="buyer" aria-pressed="false">Buyer</button>
+          </div>
+
+          <div class="replay-controls" role="group" aria-label="Filter matrix dimensions">
+            <button type="button" class="ctrl-btn is-active matrix-filter-btn" data-filter="all">All Dimensions</button>
+            <button type="button" class="ctrl-btn matrix-filter-btn" data-filter="security">Security &amp; VM</button>
+            <button type="button" class="ctrl-btn matrix-filter-btn" data-filter="cost">Pricing &amp; Quota</button>
+            <button type="button" class="ctrl-btn matrix-filter-btn" data-filter="access">Access &amp; Lock-In</button>
+          </div>
+        </div>
+
+        <div tabindex="0" role="region" aria-labelledby="matrix-caption" class="table-wrapper">
+          <table class="matrix-table" id="matrix-table">
+            <caption id="matrix-caption" class="sr-only">Side-by-side comparison of Meta Muse, xAI Grok Bot, and Anthropic Claude Duet</caption>
+            <thead>
+              <tr>
+                <th>
+                  <button type="button" class="sort-btn" id="matrix-sort-btn" aria-label="Sort dimensions alphabetically">
+                    Dimension <span id="sort-arrow" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th>Meta Muse</th>
+                <th>xAI Grok Bot</th>
+                <th>Anthropic Claude Duet</th>
+              </tr>
+            </thead>
+            <tbody id="matrix-tbody"></tbody>
+          </table>
+        </div>
+
+        <p class="matrix-footnote">
+          Quota &amp; billing context: Meta Muse Free ($0/mo, card on file, ~100M tokens/wk), Power ($20/mo, 500M tokens/wk + 10 daily calls), Maximum ($100/mo, 3B tokens/wk + 20 daily calls); transaction fees via Stripe, Shopify, Expedia, Instacart, and Walmart. Amazon, eBay, and Kohl&rsquo;s block or restrict personal AI checkout.
+        </p>
+      </div>
+    </section>
+
+    <!-- Module 5: Persistent Pre-Adoption Checklist -->
+    <section id="checklist" class="section-hairline">
+      <div class="container">
+        <p class="section-kicker">Pre-Adoption Audit</p>
+        <h2 class="section-title">6 Questions Every Meta Muse User Must Ask</h2>
+        <p class="section-lead">
+          Your audit state persists locally in <code>localStorage</code>. Review each operational, privacy, and lock-in risk before connecting payment cards or desktop permissions.
+        </p>
+
+        <div class="checklist-header">
+          <div class="score-group">
+            <div class="score-badge" id="score-badge" data-tier="empty">0 / 6</div>
+            <div class="progress-wrap">
+              <div class="progress-meta">
+                <strong id="score-status">Unaudited</strong>
+                <span class="tabular" id="score-pct">0% reviewed</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0" id="progress-bar">
+                <div class="progress-fill" id="progress-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="ctrl-btn" id="btn-reset-checklist">Reset Audit</button>
+        </div>
+
+        <div class="checklist-grid" id="checklist-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>muse-teardown</strong> &mdash; Single-file architectural teardown grounded strictly in <code>docs/content-data.md</code>.
+      </div>
+      <div class="footer-meta">
+        Three.js 0.188.0 &middot; GSAP 3.15.1 &middot; Zero-build static HTML
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    /* =====================================================================
+       GROUND-TRUTH DATA (Strictly sourced from docs/content-data.md)
+       ===================================================================== */
+    const data = {
+      personas: {
+        consumer: {
+          label: 'Consumer Verdict',
+          text: 'Meta Muse offers an ad-free persistent teammate with <strong>$0/mo Free</strong> (~100M tokens/wk, card on file), $20 Power, and $100 Maximum plus the <strong>$299 Muse Charm</strong>. Watch out for Amazon, eBay, and Kohl\u2019s checkout blocks, Android/macOS permission scope, and silent CAPTCHA/2FA stalls.'
+        },
+        architect: {
+          label: 'Security Architect Verdict',
+          text: '<code>hatch-authd</code> surrogate credentials and OOB approval gates are strong ideas, but <strong>shared-kernel <code>systemd-nspawn</code></strong>, disabled Chromium PDF IPC sandboxing, bodiless <code>GET/HEAD/OPTIONS</code> exfil, and OS notification leaks create real boundary gaps. Prefer microVM isolation + L7 deny-by-default egress.'
+        },
+        buyer: {
+          label: 'Buyer Verdict',
+          text: '<strong>Meta Muse</strong> is consumer-only (US, UK, EU 18+; Muse Spark locked, no public API). <strong>xAI Grok Bot</strong> lacks inter-bot isolation and memory export. <strong>Anthropic Claude Duet</strong> provides the strongest admin controls (SSO, audit logs, 6,000+ connectors) across 153 countries (no UK/EEA/CH).'
+        }
+      },
+
+      layers: {
+        runtime: {
+          id: 'runtime',
+          chip: 'Runtime Cell',
+          pinVuln: 'Runtime Cell · nspawn',
+          pinHard: 'Zero-Secret Browser + PDF Pod',
+          toneVuln: 'danger',
+          toneHard: 'accent',
+          trustVuln: 'Untrusted',
+          trustHard: 'Disposable Sandbox',
+          titleVuln: 'Runtime Cell (systemd-nspawn + Chromium)',
+          titleHard: 'Isolated Browser & Ephemeral PDF Micro-Sandbox',
+          summaryVuln: 'Untrusted execution cell housing a restricted systemd-nspawn container, outdated bundled Chromium (IPC sandbox disabled for PDF export), and custom on-the-fly tools.',
+          summaryHard: 'Risky tools are split into separate disposable micro-sandboxes (browser, PDF renderer, code exec) with zero ambient secrets so a Chromium PDF exploit cannot reach credentials or other tools.',
+          specsVuln: [
+            ['Container', 'systemd-nspawn (shared kernel)'],
+            ['Browser', 'Bundled Chromium (IPC disabled for PDF)'],
+            ['Tools', 'Custom on-the-fly execution'],
+            ['Exposure', 'Entry point for NebuSec Step 1']
+          ],
+          specsHard: [
+            ['Isolation', 'Separate disposable micro-sandbox / tool'],
+            ['PDF Renderer', 'Dedicated ephemeral pod'],
+            ['Secrets', 'Zero ambient credentials inside cell'],
+            ['Blast Radius', 'Terminated per task']
+          ]
+        },
+        kernel: {
+          id: 'kernel',
+          chip: 'Kernel / eBPF',
+          pinVuln: 'Shared Kernel · cgroup eBPF',
+          pinHard: 'Firecracker microVM + TAP Filter',
+          toneVuln: 'amber',
+          toneHard: 'accent',
+          trustVuln: 'Single Kernel',
+          trustHard: 'Hypervisor Boundary',
+          titleVuln: 'Shared Linux Kernel & cgroup eBPF Hook',
+          titleHard: 'Dedicated Guest Kernel (Firecracker / gVisor / Kata)',
+          summaryVuln: 'In the vulnerable topology, the Runtime Cell shares the host Linux kernel. Sentinel enforces egress rules via a cgroup-scoped eBPF hook, which is bypassed after a container-to-host root escape.',
+          summaryHard: 'A dedicated guest kernel inside a Firecracker/gVisor/Kata microVM eliminates shared-kernel escape paths. Host-side TAP/bridge filtering enforces egress with zero direct NAT or DoH.',
+          specsVuln: [
+            ['Kernel Model', 'Shared host Linux kernel'],
+            ['Hook Scope', 'cgroup-scoped eBPF'],
+            ['Bypass', 'Root escape exits cgroup (Step 3)'],
+            ['Patched', 'Nov 20, 2026 (NebuSec disclosure)']
+          ],
+          specsHard: [
+            ['Kernel Model', 'Dedicated guest kernel (microVM)'],
+            ['Enforcement', 'Host-side TAP / bridge filter'],
+            ['Direct NAT/DoH', 'Disabled (zero bypass)'],
+            ['Defense Class', 'Hypervisor / Network Boundary']
+          ]
+        },
+        sentinel: {
+          id: 'sentinel',
+          chip: 'Sentinel Gate',
+          pinVuln: 'Sentinel eBPF Gate',
+          pinHard: 'L7 Deny-by-Default Proxy',
+          toneVuln: 'danger',
+          toneHard: 'accent',
+          trustVuln: 'Threshold-Based',
+          trustHard: 'Deny-by-Default',
+          titleVuln: 'Sentinel Egress Gate (Thresholds & Verb Gaps)',
+          titleHard: 'Terminating L7 Egress Proxy + Behavioral Monitor',
+          summaryVuln: 'Sentinel mediates egress policy and out-of-band approval prompts outside the model context window. Bodiless GET/HEAD/OPTIONS probes stayed below static entropy and volume thresholds.',
+          summaryHard: 'Method-agnostic deny-by-default host/path allowlists with taint tracking cover every HTTP verb, paired with per-task ephemeral capability manifests and request-sequence/fan-out circuit breakers.',
+          specsVuln: [
+            ['Modes', 'Ask for some actions / Always ask'],
+            ['Grant Scopes', 'Once · Task · Site · Always · Deny'],
+            ['Verb Gap', 'Bodiless GET/HEAD/OPTIONS silent read'],
+            ['Threshold Gap', 'Evaded by low-entropy/low-volume']
+          ],
+          specsHard: [
+            ['Allowlist', 'Method-agnostic host/path allowlist'],
+            ['Tracking', 'Taint tracking on all outbound verbs'],
+            ['Manifests', 'Per-task ephemeral capabilities'],
+            ['Circuit Breaker', 'Request-sequence & fan-out anomaly']
+          ]
+        },
+        authd: {
+          id: 'authd',
+          chip: 'hatch-authd',
+          pinVuln: 'hatch-authd Surrogate Vault',
+          pinHard: 'hatch-authd + L7 Boundary Swap',
+          toneVuln: 'accent',
+          toneHard: 'accent',
+          trustVuln: 'Trusted Plane',
+          trustHard: 'Trusted Plane',
+          titleVuln: 'hatch-authd (Surrogate Credentials)',
+          titleHard: 'hatch-authd + Per-Task Scoped Swap',
+          summaryVuln: 'Mints stand-in surrogate tokens inside the untrusted Runtime Cell and swaps real OAuth credentials or passwords only at the network boundary after Sentinel approval.',
+          summaryHard: 'Continues keeping real credentials out of guest memory, now gated behind the terminating L7 proxy with ephemeral capability manifests and zero ambient tokens.',
+          specsVuln: [
+            ['Guest Sees', 'Stand-in surrogate token only'],
+            ['Real Secret', 'Swapped only at network boundary'],
+            ['Trigger', 'Post Sentinel approval'],
+            ['Scope', 'OAuth tokens & passwords']
+          ],
+          specsHard: [
+            ['Guest Sees', 'Stand-in surrogate token only'],
+            ['Swap Gate', 'Terminating L7 proxy + manifest'],
+            ['Credential Leak', 'Zero ambient secrets in sandboxes'],
+            ['Verification', 'Out-of-band approval required']
+          ]
+        },
+        control: {
+          id: 'control',
+          chip: 'Control Plane',
+          pinVuln: 'Host Control Plane',
+          pinHard: 'Host Control Plane + Connectors',
+          toneVuln: 'accent',
+          toneHard: 'accent',
+          trustVuln: 'Trusted',
+          trustHard: 'Trusted',
+          titleVuln: 'Host Control Plane (Trusted)',
+          titleHard: 'Host Control Plane (Hardened Orchestrator)',
+          summaryVuln: 'Hosts credentials, network policy, connectors, and Sentinel. Staff access is currently restricted by policy with Confidential VM support planned.',
+          summaryHard: 'Orchestrates isolated microVM lifecycles, enforces host-side network boundaries, and coordinates out-of-band approvals without sharing a kernel with untrusted tool workloads.',
+          specsVuln: [
+            ['Components', 'Credentials, policy, connectors, Sentinel'],
+            ['Approval UX', 'Out-of-band (outside model context)'],
+            ['Staff Access', 'Policy-restricted (Confidential VM planned)'],
+            ['Blind Spot', 'Client OS permissions outside VM']
+          ],
+          specsHard: [
+            ['Orchestration', 'Disposable microVM per risky tool'],
+            ['Network', 'Host TAP/bridge + terminating L7'],
+            ['Policy', 'Ephemeral per-task capability manifest'],
+            ['Auditability', 'Full request-sequence telemetry']
+          ]
+        }
+      },
+
+      waypoints: [
+        {
+          id: 'overview',
+          num: '01',
+          title: 'Exploded Stack Overview',
+          desc: 'Full three-slab axonometric view from untrusted Runtime Cell down to Host Control Plane.',
+          pos: [8.8, 6.2, 9.6],
+          target: [0, 0.2, 0]
+        },
+        {
+          id: 'runtime',
+          num: '02',
+          title: 'Untrusted Runtime Cell',
+          desc: 'Inspect systemd-nspawn, bundled Chromium (IPC sandbox disabled), and on-the-fly tools.',
+          pos: [6.4, 5.2, 6.4],
+          target: [0, 2.55, 0]
+        },
+        {
+          id: 'kernel',
+          num: '03',
+          title: 'Kernel & eBPF Boundary',
+          desc: 'Focus on the shared Linux kernel cgroup hook vs. Firecracker microVM isolation.',
+          pos: [7.6, 1.4, 6.2],
+          target: [0, 0.15, 0]
+        },
+        {
+          id: 'control',
+          num: '04',
+          title: 'Host Control Plane',
+          desc: 'Examine hatch-authd surrogate token swaps, Sentinel policy, and connectors.',
+          pos: [-6.8, 1.1, 7.2],
+          target: [0, -2.35, 0]
+        }
+      ],
+
+      bypasses: [
+        {
+          id: 'verb-bypass',
+          idx: 'DIFF 01',
+          layer: 'sentinel',
+          layerLabel: 'L7 Egress Proxy',
+          vuln: 'Bodiless GET/HEAD/OPTIONS requests exfiltrate data silently past body-oriented inspection.',
+          hard: 'Method-agnostic, deny-by-default host/path allowlist + taint tracking on all outbound verbs.'
+        },
+        {
+          id: 'threshold-evasion',
+          idx: 'DIFF 02',
+          layer: 'sentinel',
+          layerLabel: 'Behavioral Monitor',
+          vuln: 'Static entropy and volume thresholds are evaded by low-volume, low-entropy silent reads.',
+          hard: 'Per-task ephemeral capability manifests + request-sequence and fan-out anomaly circuit breakers.'
+        },
+        {
+          id: 'cgroup-bypass',
+          idx: 'DIFF 03',
+          layer: 'kernel',
+          layerLabel: 'Hypervisor Boundary',
+          vuln: 'cgroup-scoped eBPF hook is bypassed entirely after a shared-kernel root escape.',
+          hard: 'Dedicated guest kernel (Firecracker/gVisor/Kata microVM) + host-side TAP/bridge filtering with zero direct NAT/DoH.'
+        },
+        {
+          id: 'chromium-ipc',
+          idx: 'DIFF 04',
+          layer: 'runtime',
+          layerLabel: 'Sandbox Orchestration',
+          vuln: 'Outdated bundled Chromium with IPC sandbox disabled for PDF export runs alongside tools.',
+          hard: 'Separate disposable micro-sandbox per risky tool (browser, PDF renderer, code exec) with zero ambient secrets.'
+        }
+      ],
+
+      osLeaks: {
+        android: {
+          status: 'exposed',
+          badge: 'Exposed · Client Bypass',
+          deviceLabel: 'USER DEVICE · ANDROID',
+          permLabel: 'Notification Access',
+          title: 'Android Notification Access Bypass',
+          summary: 'Granting Android notification access lets the client read decrypted Signal message previews locally on the device—completely outside the cloud Secure VM and Sentinel boundary.',
+          permission: 'Android Notification Listener',
+          signal: 'Readable outside VM / Sentinel',
+          sentinel: 'Zero visibility (runs off-VM)',
+          boxStatus1: 'OS',
+          boxStatus2: 'BYPASS'
+        },
+        macos: {
+          status: 'exposed',
+          badge: 'Exposed · Client Bypass',
+          deviceLabel: 'USER DEVICE · MACOS',
+          permLabel: 'Screen & Accessibility',
+          title: 'macOS Accessibility & Screenshot Bypass',
+          summary: 'Native macOS control uses accessibility and screenshot permissions that can read encrypted Signal message windows directly on the host desktop—bypassing cloud VM isolation.',
+          permission: 'Accessibility + Screen Recording',
+          signal: 'Readable outside VM / Sentinel',
+          sentinel: 'Zero visibility (runs off-VM)',
+          boxStatus1: 'OS',
+          boxStatus2: 'BYPASS'
+        },
+        ios: {
+          status: 'blocked',
+          badge: 'Blocked · Sandboxed',
+          deviceLabel: 'USER DEVICE · IOS',
+          permLabel: 'App Sandbox Enforced',
+          title: 'iOS Sandboxing Blocks Side-Path Read',
+          summary: 'iOS sandboxing prevents third-party clients from harvesting cross-app Signal notification contents or screenshots, closing the client-side bypass observed on Android and macOS.',
+          permission: 'No cross-app notification read',
+          signal: 'Protected by iOS app sandbox',
+          sentinel: 'Side-path blocked at OS layer',
+          boxStatus1: 'SANDBOX',
+          boxStatus2: 'BLOCKED'
+        }
+      },
+
+      matrix: [
+        {
+          dim: 'Surface',
+          category: 'access',
+          personas: ['consumer', 'buyer'],
+          muse: 'iOS, Android, macOS, WhatsApp, Glasses, Charm',
+          grok: 'Desktop, iOS, X/Cursor workflows',
+          duet: 'Claude Web/Desktop (6,000+ connectors)'
+        },
+        {
+          dim: 'Model',
+          category: 'access',
+          personas: ['consumer', 'architect', 'buyer'],
+          muse: 'Muse Spark (locked; no public agent API)',
+          grok: 'Grok 4.7 (locked)',
+          duet: 'Claude Opus 5.5 / Fable 5.2 (effort selector)'
+        },
+        {
+          dim: 'VM / Runtime',
+          category: 'security',
+          personas: ['architect'],
+          muse: 'Dedicated Secure VM (systemd-nspawn + Chromium)',
+          grok: 'Shared persistent cloud OS (multi-bot swarm + shell)',
+          duet: 'Cloud workspace & browser VM (2\u20133 hr polling + triggers)'
+        },
+        {
+          dim: 'Security',
+          category: 'security',
+          personas: ['architect', 'buyer'],
+          muse: 'hatch-authd surrogates + Sentinel eBPF (OS leak gap)',
+          grok: 'No inter-bot isolation; Auto Review / Ask-first rules',
+          duet: 'Credential isolation + Team/Enterprise SSO & audit logs'
+        },
+        {
+          dim: 'Pricing',
+          category: 'cost',
+          personas: ['consumer', 'buyer'],
+          muse: '$0 (~100M/wk) / $20 (500M + 10 calls) / $100 (3B + 20 calls) mo + merchant fees',
+          grok: '$30 (Premium) / $100 (Super) / $200 (Ultra) X Sub',
+          duet: '$20 (Pro) / $100 (Max) / $200 (Ultra) / $25\u2013$125 Team'
+        },
+        {
+          dim: 'Region / Admin',
+          category: 'access',
+          personas: ['buyer', 'consumer'],
+          muse: 'US, UK, EU (18+); consumer-only',
+          grok: 'Broad; no memory export',
+          duet: '153 countries (no UK/EEA/CH); strongest admin controls'
+        }
+      ],
+
+      checklist: [
+        {
+          id: 'q1',
+          question: 'Can staff technically access my VM data?',
+          detail: 'Policy-restricted today; Confidential VM is pending.',
+          risk: 'Staff Access'
+        },
+        {
+          id: 'q2',
+          question: 'What are the real costs of \u201cFree\u201d?',
+          detail: 'Payment card required on file ($0/mo); unpublished exact cap ~100M tokens/wk.',
+          risk: '$0 Card-on-File'
+        },
+        {
+          id: 'q3',
+          question: 'Where does checkout break?',
+          detail: 'Amazon, eBay, and Kohl\u2019s block or restrict personal AI agents.',
+          risk: 'Checkout Blocks'
+        },
+        {
+          id: 'q4',
+          question: 'Am I locked in?',
+          detail: 'No public API, Muse Spark only, US/UK/EU (18+) availability constraints.',
+          risk: 'Vendor Lock-In'
+        },
+        {
+          id: 'q5',
+          question: 'What local OS permissions does it ask for?',
+          detail: 'Android notification access and macOS screen/accessibility (iOS sandboxing blocks Signal leak).',
+          risk: 'Local OS Perms'
+        },
+        {
+          id: 'q6',
+          question: 'Who catches silent task failures?',
+          detail: 'CAPTCHAs, 2FA, and layout shifts stall quietly and require manual activity-log review.',
+          risk: 'Silent Stalls'
+        }
+      ]
+    };
+
+    /* =====================================================================
+       APP STATE
+       ===================================================================== */
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const state = {
+      mode: 'vulnerable',       // 'vulnerable' | 'hardened'
+      persona: 'consumer',      // 'consumer' | 'architect' | 'buyer'
+      selectedLayer: 'runtime', // 'runtime' | 'kernel' | 'sentinel' | 'authd' | 'control'
+      activeWaypoint: 'overview',
+      replayMode: 'idle',       // 'idle' | 'authd' | 'nebusec'
+      isPaused: prefersReducedMotion,
+      os: 'android',            // 'android' | 'macos' | 'ios'
+      matrixFilter: 'all',
+      matrixSortAsc: null
+    };
+
+    const STORAGE_KEY = 'muse-teardown-checklist-v1';
+
+    /* =====================================================================
+       UI HYDRATION: PERSONA VERDICT, INSPECTOR, DIFFS, OS, MATRIX, CHECKLIST
+       ===================================================================== */
+    function renderVerdict() {
+      const p = data.personas[state.persona];
+      const panel = document.getElementById('verdict-panel');
+      panel.setAttribute('aria-labelledby', `verdict-tab-${state.persona}`);
+      panel.innerHTML = `<span class="verdict-badge">${p.label}</span><p>${p.text}</p>`;
+
+      document.querySelectorAll('[id^="verdict-tab-"]').forEach((btn) => {
+        btn.setAttribute('aria-selected', String(btn.dataset.persona === state.persona));
+      });
+      document.querySelectorAll('.matrix-persona-btn').forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.persona === state.persona));
+      });
+      renderMatrix();
+    }
+
+    function renderInspector() {
+      const layer = data.layers[state.selectedLayer];
+      const isHard = state.mode === 'hardened';
+      document.getElementById('inspector-title').textContent = isHard ? layer.titleHard : layer.titleVuln;
+      document.getElementById('inspector-summary').textContent = isHard ? layer.summaryHard : layer.summaryVuln;
+      const tag = document.getElementById('inspector-trust');
+      tag.textContent = isHard ? layer.trustHard : layer.trustVuln;
+      tag.dataset.tone = isHard ? layer.toneHard : layer.toneVuln;
+
+      const specs = isHard ? layer.specsHard : layer.specsVuln;
+      document.getElementById('inspector-specs').innerHTML = specs
+        .map(([k, v]) => `<li><span class="spec-key">${k}</span><span class="spec-val">${v}</span></li>`)
+        .join('');
+
+      document.querySelectorAll('.layer-chip').forEach((chip) => {
+        chip.setAttribute('aria-pressed', String(chip.dataset.layer === state.selectedLayer));
+      });
+      document.querySelectorAll('.slab-pin').forEach((pin) => {
+        pin.classList.toggle('is-selected', pin.dataset.layer === state.selectedLayer);
+      });
+      document.querySelectorAll('.diff-card').forEach((card) => {
+        card.classList.toggle('is-highlighted', card.dataset.layer === state.selectedLayer);
+      });
+    }
+
+    function renderLayerChips() {
+      const wrap = document.getElementById('layer-chips');
+      wrap.innerHTML = Object.values(data.layers)
+        .map((l) => `<button type="button" class="layer-chip" data-layer="${l.id}" aria-pressed="${l.id === state.selectedLayer}">${l.chip}</button>`)
+        .join('');
+      wrap.querySelectorAll('.layer-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedLayer = btn.dataset.layer;
+          renderInspector();
+          if (sceneApi) sceneApi.focusLayer(btn.dataset.layer);
+        });
+      });
+    }
+
+    function renderWaypoints() {
+      const grid = document.getElementById('waypoint-cards');
+      grid.innerHTML = data.waypoints
+        .map((w) => `
+          <button type="button" class="waypoint-card ${w.id === state.activeWaypoint ? 'is-active' : ''}" data-wp="${w.id}">
+            <div class="wp-num">WAYPOINT ${w.num}</div>
+            <div class="wp-title">${w.title}</div>
+            <p class="wp-desc">${w.desc}</p>
+          </button>
+        `)
+        .join('');
+      document.querySelectorAll('[data-wp]').forEach((el) => {
+        el.addEventListener('click', () => setWaypoint(el.dataset.wp));
+      });
+    }
+
+    function setWaypoint(wpId) {
+      state.activeWaypoint = wpId;
+      document.querySelectorAll('[data-wp]').forEach((el) => {
+        el.classList.toggle('is-active', el.dataset.wp === wpId);
+      });
+      const wp = data.waypoints.find((w) => w.id === wpId);
+      if (wp && sceneApi) sceneApi.goToCamera(wp.pos, wp.target);
+    }
+
+    function renderBypassDiffs() {
+      const grid = document.getElementById('bypass-diff-grid');
+      grid.innerHTML = data.bypasses
+        .map((b) => `
+          <article class="diff-card" tabindex="0" role="button" data-layer="${b.layer}" aria-label="${b.idx}: highlight ${b.layerLabel} in 3D scene">
+            <div class="diff-head">
+              <span class="diff-idx">${b.idx}</span>
+              <span class="diff-layer-tag">${b.layerLabel}</span>
+            </div>
+            <div class="diff-pane diff-pane-vuln">
+              <span class="diff-label">Muse Sentinel Failure</span>
+              <p>${b.vuln}</p>
+            </div>
+            <div class="diff-pane diff-pane-hard">
+              <span class="diff-label">Hardened Pattern</span>
+              <p>${b.hard}</p>
+            </div>
+          </article>
+        `)
+        .join('');
+      grid.querySelectorAll('.diff-card').forEach((card) => {
+        const activate = () => {
+          state.selectedLayer = card.dataset.layer;
+          renderInspector();
+          if (sceneApi) sceneApi.focusLayer(card.dataset.layer);
+          document.getElementById('architecture').scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
+        };
+        card.addEventListener('click', activate);
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
+        });
+      });
+    }
+
+    function renderOS() {
+      const info = data.osLeaks[state.os];
+      const exposed = info.status === 'exposed';
+
+      document.querySelectorAll('[data-os]').forEach((btn) => {
+        btn.setAttribute('aria-selected', String(btn.dataset.os === state.os));
+      });
+
+      const detail = document.getElementById('os-detail-panel');
+      detail.setAttribute('aria-labelledby', `os-tab-${state.os}`);
+      detail.innerHTML = `
+        <span class="os-status-pill" data-status="${info.status}">${info.badge}</span>
+        <h3>${info.title}</h3>
+        <p>${info.summary}</p>
+        <div class="os-meta">
+          <div class="os-meta-row"><span>Permission Vector</span><strong>${info.permission}</strong></div>
+          <div class="os-meta-row"><span>Signal E2EE Status</span><strong>${info.signal}</strong></div>
+          <div class="os-meta-row"><span>Sentinel Boundary</span><strong>${info.sentinel}</strong></div>
+        </div>
+      `;
+
+      // Update SVG diagram
+      document.getElementById('svg-device-label').textContent = info.deviceLabel;
+      document.getElementById('svg-perm-label').textContent = info.permLabel;
+      document.getElementById('svg-os-status-1').textContent = info.boxStatus1;
+      document.getElementById('svg-os-status-2').textContent = info.boxStatus2;
+
+      const box = document.getElementById('svg-os-box');
+      const t1 = document.getElementById('svg-os-status-1');
+      const t2 = document.getElementById('svg-os-status-2');
+      const p1 = document.getElementById('svg-path-1');
+      const p2 = document.getElementById('svg-path-2');
+      const pb = document.getElementById('svg-path-bypass');
+      const cap = document.getElementById('svg-bypass-caption');
+      const shield = document.getElementById('svg-ios-shield');
+
+      if (exposed) {
+        box.setAttribute('fill', '#fef2f2');
+        box.setAttribute('stroke', '#b91c1c');
+        t1.setAttribute('fill', '#b91c1c');
+        t2.setAttribute('fill', '#b91c1c');
+        p1.setAttribute('stroke', '#b91c1c');
+        p1.setAttribute('marker-end', 'url(#arrow-danger)');
+        p1.setAttribute('class', 'svg-flow-danger');
+        p2.setAttribute('stroke', '#b91c1c');
+        p2.setAttribute('marker-end', 'url(#arrow-danger)');
+        p2.setAttribute('class', 'svg-flow-danger');
+        pb.setAttribute('stroke', '#b91c1c');
+        pb.setAttribute('marker-end', 'url(#arrow-danger)');
+        pb.setAttribute('opacity', '1');
+        pb.setAttribute('class', 'svg-flow-danger');
+        cap.textContent = 'Side-path outside Sentinel';
+        cap.setAttribute('fill', '#b91c1c');
+        shield.style.display = 'none';
+      } else {
+        box.setAttribute('fill', '#f0fdfa');
+        box.setAttribute('stroke', '#0f766e');
+        t1.setAttribute('fill', '#0f766e');
+        t2.setAttribute('fill', '#0f766e');
+        p1.setAttribute('stroke', '#0f766e');
+        p1.setAttribute('marker-end', 'url(#arrow-accent)');
+        p1.setAttribute('class', '');
+        p2.setAttribute('stroke', '#cbd5e1');
+        p2.setAttribute('marker-end', 'url(#arrow-muted)');
+        p2.setAttribute('class', '');
+        pb.setAttribute('stroke', '#cbd5e1');
+        pb.setAttribute('marker-end', 'url(#arrow-muted)');
+        pb.setAttribute('opacity', '0.35');
+        pb.setAttribute('class', '');
+        cap.textContent = 'Blocked by iOS app sandbox';
+        cap.setAttribute('fill', '#0f766e');
+        shield.style.display = 'inline';
+      }
+    }
+
+    function renderMatrix() {
+      let rows = data.matrix.filter((r) => state.matrixFilter === 'all' || r.category === state.matrixFilter);
+      if (state.matrixSortAsc !== null) {
+        rows = [...rows].sort((a, b) => state.matrixSortAsc ? a.dim.localeCompare(b.dim) : b.dim.localeCompare(a.dim));
+      }
+      document.getElementById('sort-arrow').textContent = state.matrixSortAsc === null ? '\u2195' : state.matrixSortAsc ? '\u2191' : '\u2193';
+
+      const tbody = document.getElementById('matrix-tbody');
+      tbody.innerHTML = rows
+        .map((r) => {
+          const isFocus = r.personas.includes(state.persona);
+          return `
+            <tr class="${isFocus ? 'is-focus-row' : ''}">
+              <th scope="row">${r.dim}</th>
+              <td data-label="Meta Muse">${r.muse}</td>
+              <td data-label="xAI Grok Bot">${r.grok}</td>
+              <td data-label="Anthropic Claude Duet">${r.duet}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function loadChecklist() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveChecklist(map) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
+    }
+
+    function renderChecklist() {
+      const saved = loadChecklist();
+      const grid = document.getElementById('checklist-grid');
+      grid.innerHTML = data.checklist
+        .map((item) => {
+          const checked = Boolean(saved[item.id]);
+          return `
+            <label class="check-card ${checked ? 'is-checked' : ''}" for="chk-${item.id}">
+              <input type="checkbox" id="chk-${item.id}" data-chk="${item.id}" ${checked ? 'checked' : ''} />
+              <span>
+                <span class="check-title">${item.question}</span>
+                <span class="check-detail">${item.detail}</span>
+                <span class="risk-chip">${item.risk}</span>
+              </span>
+            </label>
+          `;
+        })
+        .join('');
+
+      grid.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+        input.addEventListener('change', () => {
+          const current = loadChecklist();
+          current[input.dataset.chk] = input.checked;
+          saveChecklist(current);
+          input.closest('.check-card').classList.toggle('is-checked', input.checked);
+          updateChecklistScore();
+        });
+      });
+
+      updateChecklistScore();
+    }
+
+    function updateChecklistScore() {
+      const saved = loadChecklist();
+      const total = data.checklist.length;
+      const done = data.checklist.filter((i) => saved[i.id]).length;
+      const pct = Math.round((done / total) * 100);
+
+      const badge = document.getElementById('score-badge');
+      badge.textContent = `${done} / ${total}`;
+      badge.dataset.tier = done === total ? 'complete' : done > 0 ? 'partial' : 'empty';
+
+      document.getElementById('score-status').textContent =
+        done === total ? 'Audit Complete' : done >= 3 ? 'Risk-Aware Review' : done > 0 ? 'In Progress' : 'Unaudited';
+      document.getElementById('score-pct').textContent = `${pct}% reviewed`;
+      document.getElementById('progress-fill').style.width = `${pct}%`;
+      document.getElementById('progress-bar').setAttribute('aria-valuenow', String(done));
+    }
+
+    /* =====================================================================
+       MODE & REPLAY CONTROLLERS
+       ===================================================================== */
+    function setMode(nextMode) {
+      state.mode = nextMode;
+      const isHard = nextMode === 'hardened';
+
+      document.getElementById('mode-btn-vulnerable').setAttribute('aria-pressed', String(!isHard));
+      document.getElementById('mode-btn-hardened').setAttribute('aria-pressed', String(isHard));
+
+      const headerBtn = document.getElementById('header-mode-toggle');
+      headerBtn.dataset.mode = nextMode;
+      headerBtn.setAttribute('aria-pressed', String(isHard));
+      document.getElementById('header-mode-label').textContent = isHard ? 'Hardened' : 'Vulnerable';
+
+      renderInspector();
+      if (sceneApi) sceneApi.setMode(nextMode);
+      updateTelemetry();
+    }
+
+    function updateTelemetry(customText, customState) {
+      const el = document.getElementById('telemetry-readout');
+      if (customText) {
+        el.innerHTML = customText;
+        el.dataset.state = customState || 'safe';
+        return;
+      }
+      if (state.replayMode === 'idle') {
+        el.innerHTML = state.mode === 'hardened'
+          ? '<strong>Hardened Mode:</strong> Firecracker microVM + L7 proxy + ephemeral PDF pod active.'
+          : '<strong>Vulnerable Mode:</strong> Shared kernel <code>systemd-nspawn</code> + <code>cgroup</code> eBPF.';
+        el.dataset.state = state.mode === 'hardened' ? 'safe' : 'danger';
+      }
+    }
+
+    function setReplay(mode) {
+      state.replayMode = mode;
+      state.isPaused = false;
+      document.getElementById('btn-toggle-play').textContent = 'Pause';
+      document.getElementById('btn-toggle-play').setAttribute('aria-pressed', 'false');
+      document.getElementById('btn-replay-authd').classList.toggle('is-active', mode === 'authd');
+      document.getElementById('btn-replay-nebusec').classList.toggle('is-active', mode === 'nebusec');
+      if (sceneApi) sceneApi.startReplay(mode);
+    }
+
+    /* =====================================================================
+       EVENT LISTENERS (KEYBOARD + POINTER)
+       ===================================================================== */
+    function bindControls() {
+      // Persona verdict tabs with ArrowLeft/ArrowRight support
+      const verdictTabs = [...document.querySelectorAll('[id^="verdict-tab-"]')];
+      verdictTabs.forEach((tab, idx) => {
+        tab.addEventListener('click', () => {
+          state.persona = tab.dataset.persona;
+          renderVerdict();
+        });
+        tab.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            const next = e.key === 'ArrowRight' ? (idx + 1) % verdictTabs.length : (idx - 1 + verdictTabs.length) % verdictTabs.length;
+            verdictTabs[next].focus();
+            state.persona = verdictTabs[next].dataset.persona;
+            renderVerdict();
+          }
+        });
+      });
+
+      // OS tabs with ArrowLeft/ArrowRight support
+      const osTabs = [...document.querySelectorAll('[data-os]')];
+      osTabs.forEach((tab, idx) => {
+        tab.addEventListener('click', () => {
+          state.os = tab.dataset.os;
+          renderOS();
+        });
+        tab.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            const next = e.key === 'ArrowRight' ? (idx + 1) % osTabs.length : (idx - 1 + osTabs.length) % osTabs.length;
+            osTabs[next].focus();
+            state.os = osTabs[next].dataset.os;
+            renderOS();
+          }
+        });
+      });
+
+      // Mode toggles
+      document.getElementById('mode-btn-vulnerable').addEventListener('click', () => setMode('vulnerable'));
+      document.getElementById('mode-btn-hardened').addEventListener('click', () => setMode('hardened'));
+      document.getElementById('header-mode-toggle').addEventListener('click', () => {
+        setMode(state.mode === 'vulnerable' ? 'hardened' : 'vulnerable');
+      });
+
+      // Replay controls
+      document.getElementById('btn-replay-authd').addEventListener('click', () => setReplay('authd'));
+      document.getElementById('btn-replay-nebusec').addEventListener('click', () => setReplay('nebusec'));
+      document.getElementById('btn-toggle-play').addEventListener('click', (e) => {
+        state.isPaused = !state.isPaused;
+        e.currentTarget.textContent = state.isPaused ? 'Play' : 'Pause';
+        e.currentTarget.setAttribute('aria-pressed', String(state.isPaused));
+      });
+      document.getElementById('btn-reset-view').addEventListener('click', () => setWaypoint('overview'));
+
+      // Matrix controls
+      document.querySelectorAll('.matrix-persona-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.persona = btn.dataset.persona;
+          renderVerdict();
+        });
+      });
+      document.querySelectorAll('.matrix-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.matrixFilter = btn.dataset.filter;
+          document.querySelectorAll('.matrix-filter-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+          renderMatrix();
+        });
+      });
+      document.getElementById('matrix-sort-btn').addEventListener('click', () => {
+        state.matrixSortAsc = state.matrixSortAsc === null ? true : !state.matrixSortAsc;
+        renderMatrix();
+      });
+
+      // Checklist reset
+      document.getElementById('btn-reset-checklist').addEventListener('click', () => {
+        saveChecklist({});
+        renderChecklist();
+      });
+    }
+
+    /* =====================================================================
+       THREE.JS 0.188.0 EXPLODED 3D SECURE VM SCENE (Studio-Grade Diorama)
+       ===================================================================== */
+    let sceneApi = null;
+
+    function createRoundedRectShape(w, d, r) {
+      const s = new THREE.Shape();
+      const x = -w / 2, y = -d / 2;
+      s.moveTo(x + r, y);
+      s.lineTo(x + w - r, y);
+      s.quadraticCurveTo(x + w, y, x + w, y + r);
+      s.lineTo(x + w, y + d - r);
+      s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
+      s.lineTo(x + r, y + d);
+      s.quadraticCurveTo(x, y + d, x, y + d - r);
+      s.lineTo(x, y + r);
+      s.quadraticCurveTo(x, y, x + r, y);
+      return s;
+    }
+
+    function createLabelTexture(title, subtitle, codeTag, accentHex, bgHex = '#ffffff') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Fine architectural drafting grid
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.045)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= 1024; x += 32) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+      }
+      for (let y = 0; y <= 512; y += 32) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke();
+      }
+
+      // Outer drafting border
+      ctx.strokeStyle = accentHex;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(22, 22, 980, 468);
+      ctx.globalAlpha = 1;
+
+      // Corner registration marks
+      const mark = 26;
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 4;
+      [[22, 22, 1, 1], [1002, 22, -1, 1], [22, 490, 1, -1], [1002, 490, -1, -1]].forEach(([cx, cy, dx, dy]) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + dy * mark);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx + dx * mark, cy);
+        ctx.stroke();
+      });
+
+      // Top index bar
+      ctx.fillStyle = accentHex;
+      ctx.fillRect(46, 48, 86, 8);
+      ctx.font = '700 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText(codeTag, 148, 59);
+
+      // Title & subtitle
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '700 44px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText(title, 46, 128);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '500 26px ui-sans-serif, system-ui, sans-serif';
+      ctx.fillText(subtitle, 46, 174);
+
+      // Subtle ruler ticks along bottom edge
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.18)';
+      ctx.lineWidth = 2;
+      for (let x = 46; x <= 978; x += 28) {
+        const tall = ((x - 46) % 112 === 0) ? 16 : 8;
+        ctx.beginPath();
+        ctx.moveTo(x, 456);
+        ctx.lineTo(x, 456 - tall);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = accentHex;
+      ctx.font = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText('MUSE-TEARDOWN // CAD SPEC REV 2026.11', 46, 430);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 8;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createContactShadowTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(256, 256, 30, 256, 256, 240);
+      g.addColorStop(0, 'rgba(15, 23, 42, 0.22)');
+      g.addColorStop(0.5, 'rgba(15, 23, 42, 0.08)');
+      g.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 512);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function buildBeveledSlab(w, h, d, r, colorHex, edgeHex, opacity, layerId, texture) {
+      const group = new THREE.Group();
+      const shape = createRoundedRectShape(w, d, r);
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: h,
+        bevelEnabled: true,
+        bevelThickness: 0.045,
+        bevelSize: 0.045,
+        bevelSegments: 3,
+        curveSegments: 10
+      });
+      geo.rotateX(Math.PI / 2);
+      geo.center();
+
+      const mat = new THREE.MeshPhysicalMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity,
+        roughness: 0.16,
+        metalness: 0.06,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.12,
+        reflectivity: 0.8
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData = { layerId };
+      group.add(mesh);
+
+      // Recessed brushed inner bezel trim
+      const plateGeo = new THREE.PlaneGeometry(w * 0.91, d * 0.86);
+      const plateMat = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false
+      });
+      const plate = new THREE.Mesh(plateGeo, plateMat);
+      plate.rotation.x = -Math.PI / 2;
+      plate.position.y = h / 2 + 0.05;
+      plate.userData = { layerId };
+      group.add(plate);
+
+      // Crisp architectural wireframe rim
+      const edgeGeo = new THREE.EdgesGeometry(geo, 28);
+      const line = new THREE.LineSegments(
+        edgeGeo,
+        new THREE.LineBasicMaterial({ color: edgeHex, transparent: true, opacity: 0.62 })
+      );
+      group.add(line);
+
+      // Machined corner flange collars
+      const collarGeo = new THREE.CylinderGeometry(0.11, 0.11, h + 0.14, 16);
+      const collarMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.78, roughness: 0.25 });
+      [[-w / 2 + 0.24, -d / 2 + 0.24], [w / 2 - 0.24, -d / 2 + 0.24], [-w / 2 + 0.24, d / 2 - 0.24], [w / 2 - 0.24, d / 2 - 0.24]].forEach(([cx, cz]) => {
+        const collar = new THREE.Mesh(collarGeo, collarMat);
+        collar.position.set(cx, 0, cz);
+        group.add(collar);
+      });
+
+      group.userData = { layerId, mesh, line, baseMat: mat, plateMat };
+      return group;
+    }
+
+    function buildRoundedBox(w, h, d, r, mat) {
+      const shape = createRoundedRectShape(w, d, r);
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: h,
+        bevelEnabled: true,
+        bevelThickness: 0.025,
+        bevelSize: 0.025,
+        bevelSegments: 2,
+        curveSegments: 6
+      });
+      geo.rotateX(Math.PI / 2);
+      geo.center();
+      return new THREE.Mesh(geo, mat);
+    }
+
+    function init3DScene() {
+      const canvas = document.getElementById('vm-canvas');
+      const wrap = document.getElementById('viewport-wrap');
+      const fallback = document.getElementById('webgl-fallback');
+      const overlay = document.getElementById('labels-overlay');
+
+      // WebGL capability guard
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+      } catch {
+        canvas.style.display = 'none';
+        overlay.style.display = 'none';
+        fallback.classList.add('is-visible');
+        return null;
+      }
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(dpr);
+      document.getElementById('dpr-indicator').textContent = `DPR ${dpr.toFixed(1)} (cap 2)`;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+
+      const scene = new THREE.Scene();
+
+      // Studio PBR Environment Map for crisp glass/metal specular highlights
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = envTex;
+      pmrem.dispose();
+
+      const camera = new THREE.PerspectiveCamera(36, wrap.clientWidth / Math.max(wrap.clientHeight, 1), 0.1, 100);
+      camera.position.set(9.1, 6.1, 9.8);
+
+      const controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 5.4;
+      controls.maxDistance = 18;
+      controls.maxPolarAngle = Math.PI * 0.485;
+      controls.enablePan = false;
+      controls.target.set(0, 0.25, 0);
+
+      // Architectural studio three-point lighting
+      const hemi = new THREE.HemisphereLight(0xffffff, 0xe2e8f0, 0.72);
+      scene.add(hemi);
+
+      const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+      keyLight.position.set(9, 13, 8);
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0x99f6e4, 0.55);
+      rimLight.position.set(-8, 5, -7);
+      scene.add(rimLight);
+
+      // Drafting floor grid & soft radial contact shadow
+      const grid = new THREE.GridHelper(18, 18, 0xcbd5e1, 0xe5e7eb);
+      grid.position.y = -3.45;
+      scene.add(grid);
+
+      const shadowPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(9.5, 6.8),
+        new THREE.MeshBasicMaterial({ map: createContactShadowTexture(), transparent: true, depthWrite: false })
+      );
+      shadowPlane.rotation.x = -Math.PI / 2;
+      shadowPlane.position.y = -3.43;
+      scene.add(shadowPlane);
+
+      // 4 machined vertical alignment rods connecting the exploded stack
+      const rodMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.28 });
+      const rodGeo = new THREE.CylinderGeometry(0.032, 0.032, 5.5, 12);
+      const rodPositions = [[-2.36, -1.46], [2.36, -1.46], [-2.36, 1.46], [2.36, 1.46]];
+      const rods = rodPositions.map(([rx, rz]) => {
+        const rod = new THREE.Mesh(rodGeo, rodMat);
+        rod.position.set(rx, 0.1, rz);
+        scene.add(rod);
+        return rod;
+      });
+
+      // Shared materials
+      const aluMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.72, roughness: 0.28 });
+      const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.58, roughness: 0.34 });
+      const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.78, roughness: 0.28 });
+
+      /* ---------------- LAYER 1: RUNTIME CELL (TOP) ---------------- */
+      const runtimeTex = createLabelTexture('RUNTIME CELL', 'systemd-nspawn · Bundled Chromium', 'LAYER 01 · UNTRUSTED', '#b91c1c', '#fef2f2');
+      const runtimeSlab = buildBeveledSlab(5.2, 0.36, 3.4, 0.26, 0xfecaca, 0xb91c1c, 0.52, 'runtime', runtimeTex);
+      runtimeSlab.position.y = 2.45;
+      scene.add(runtimeSlab);
+
+      // Detailed systemd-nspawn 3-blade container rack
+      const nspawnGroup = new THREE.Group();
+      for (let i = 0; i < 3; i++) {
+        const blade = buildRoundedBox(0.58, 0.38, 1.02, 0.05, i === 0 ? aluMat : darkMetalMat);
+        blade.position.set(-1.55 + i * 0.66, 0.42, -0.58);
+        blade.userData = { layerId: 'runtime' };
+        const led = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.04, 0.04),
+          new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0xb91c1c, emissiveIntensity: 0.85 })
+        );
+        led.position.set(0, 0.08, 0.53);
+        blade.add(led);
+        nspawnGroup.add(blade);
+      }
+      runtimeSlab.add(nspawnGroup);
+
+      // Detailed miniature Chromium browser window module
+      const browserGroup = new THREE.Group();
+      browserGroup.position.set(0.95, 0.38, 0.38);
+      const browserBody = buildRoundedBox(1.85, 0.28, 1.24, 0.07, new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.2, clearcoat: 0.6 }));
+      browserBody.userData = { layerId: 'runtime' };
+      browserGroup.add(browserBody);
+      const titleBar = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.06, 0.22), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 }));
+      titleBar.position.set(0, 0.145, -0.45);
+      browserGroup.add(titleBar);
+      [0xef4444, 0xf59e0b, 0x10b981].forEach((dotCol, idx) => {
+        const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 12), new THREE.MeshBasicMaterial({ color: dotCol }));
+        dot.position.set(-0.74 + idx * 0.11, 0.18, -0.45);
+        browserGroup.add(dot);
+      });
+      const screenMesh = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.02, 0.78), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 }));
+      screenMesh.position.set(0, 0.16, 0.12);
+      browserGroup.add(screenMesh);
+      runtimeSlab.add(browserGroup);
+
+      // Isolated Ephemeral PDF Sandbox Pod (slides outward in Hardened mode)
+      const pdfPodGroup = new THREE.Group();
+      const pdfShellMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0f766e, transparent: true, opacity: 0.0, roughness: 0.14, clearcoat: 0.9, metalness: 0.08
+      });
+      const pdfShell = buildRoundedBox(1.65, 0.56, 1.18, 0.14, pdfShellMat);
+      pdfShell.userData = { layerId: 'runtime' };
+      pdfPodGroup.add(pdfShell);
+      const pdfDoc = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.08, 0.8),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.0, roughness: 0.3 })
+      );
+      pdfDoc.position.y = 0.05;
+      pdfPodGroup.add(pdfDoc);
+      const pdfEdges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(pdfShell.geometry, 26),
+        new THREE.LineBasicMaterial({ color: 0x0f766e, transparent: true, opacity: 0.0 })
+      );
+      pdfPodGroup.add(pdfEdges);
+      scene.add(pdfPodGroup);
+
+      /* ---------------- LAYER 2: SHARED KERNEL / EBPF (MIDDLE) ---------------- */
+      const kernelTex = createLabelTexture('SHARED KERNEL', 'cgroup-scoped eBPF hook', 'LAYER 02 · BOUNDARY', '#b45309', '#fffbeb');
+      const kernelSlab = buildBeveledSlab(5.2, 0.3, 3.4, 0.26, 0xfde68a, 0xb45309, 0.5, 'kernel', kernelTex);
+      kernelSlab.position.y = 0.15;
+      scene.add(kernelSlab);
+
+      // Machined copper kernel busbars across the middle slab
+      for (let i = 0; i < 4; i++) {
+        const bus = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.05, 0.09), copperMat);
+        bus.position.set(0, 0.21, -0.78 + i * 0.52);
+        kernelSlab.add(bus);
+      }
+
+      // Vertical IPC conduit collar (cgroup hook indicator)
+      const cgroupCollar = new THREE.Mesh(
+        new THREE.TorusGeometry(0.32, 0.055, 16, 36),
+        new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.65, roughness: 0.28 })
+      );
+      cgroupCollar.rotation.x = Math.PI / 2;
+      cgroupCollar.position.set(-1.55, 0.24, 0.45);
+      kernelSlab.add(cgroupCollar);
+
+      // Hardened Firecracker MicroVM Dual Hypervisor Rings (morph in on Hardened)
+      const hyperGroup = new THREE.Group();
+      const hyperMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, transparent: true, opacity: 0.0, metalness: 0.55, roughness: 0.22 });
+      const hyperOuter = new THREE.Mesh(new THREE.TorusGeometry(2.58, 0.055, 16, 80), hyperMat);
+      hyperOuter.rotation.x = Math.PI / 2;
+      hyperGroup.add(hyperOuter);
+      const hyperInner = new THREE.Mesh(new THREE.TorusGeometry(2.26, 0.03, 12, 80), hyperMat);
+      hyperInner.rotation.x = Math.PI / 2;
+      hyperInner.position.y = 0.12;
+      hyperGroup.add(hyperInner);
+      hyperGroup.position.y = 0.72;
+      hyperGroup.userData = { layerId: 'kernel' };
+      scene.add(hyperGroup);
+
+      /* ---------------- SENTINEL GATE PORTAL ARCH (RIGHT EDGE) ---------------- */
+      const sentinelGroup = new THREE.Group();
+      sentinelGroup.position.set(2.92, 0.15, 0.12);
+      const sentMat = new THREE.MeshPhysicalMaterial({ color: 0xb91c1c, transparent: true, opacity: 0.78, roughness: 0.18, clearcoat: 0.85, metalness: 0.18 });
+      const leftPier = buildRoundedBox(0.32, 1.08, 0.36, 0.06, darkMetalMat);
+      leftPier.position.set(0, 0, -0.78);
+      leftPier.userData = { layerId: 'sentinel' };
+      const rightPier = buildRoundedBox(0.32, 1.08, 0.36, 0.06, darkMetalMat);
+      rightPier.position.set(0, 0, 0.78);
+      rightPier.userData = { layerId: 'sentinel' };
+      const lintel = buildRoundedBox(0.42, 0.24, 1.98, 0.06, darkMetalMat);
+      lintel.position.set(0, 0.56, 0);
+      lintel.userData = { layerId: 'sentinel' };
+      const gateGlass = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.86, 1.24), sentMat);
+      gateGlass.userData = { layerId: 'sentinel' };
+      const statusLed = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.06, 1.28),
+        new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0xb91c1c, emissiveIntensity: 0.9 })
+      );
+      statusLed.position.set(0, 0.69, 0);
+      sentinelGroup.add(leftPier, rightPier, lintel, gateGlass, statusLed);
+      scene.add(sentinelGroup);
+
+      /* ---------------- LAYER 3: HOST CONTROL PLANE (BOTTOM) ---------------- */
+      const controlTex = createLabelTexture('HOST CONTROL PLANE', 'Sentinel · Policies · Connectors', 'LAYER 03 · TRUSTED', '#0f766e', '#f0fdfa');
+      const controlSlab = buildBeveledSlab(5.2, 0.42, 3.4, 0.26, 0x99f6e4, 0x0f766e, 0.52, 'control', controlTex);
+      controlSlab.position.y = -2.25;
+      scene.add(controlSlab);
+
+      // Machined Policy Engine Rack on right-back of Control Plane
+      for (let i = 0; i < 3; i++) {
+        const fin = buildRoundedBox(1.45, 0.12, 0.72, 0.04, aluMat);
+        fin.position.set(1.1, 0.34 + i * 0.15, -0.58);
+        fin.userData = { layerId: 'control' };
+        controlSlab.add(fin);
+      }
+
+      // Connector Socket Array along front edge
+      for (let i = 0; i < 5; i++) {
+        const port = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.1, 14), darkMetalMat);
+        port.rotation.x = Math.PI / 2;
+        port.position.set(-0.2 + i * 0.42, 0, 1.76);
+        controlSlab.add(port);
+      }
+
+      // hatch-authd Machined Credential Vault
+      const authGroup = new THREE.Group();
+      authGroup.position.set(-1.55, -1.66, 0.45);
+      const authMat = new THREE.MeshPhysicalMaterial({ color: 0x0f766e, roughness: 0.22, metalness: 0.35, clearcoat: 0.85 });
+      const authBody = buildRoundedBox(1.36, 0.64, 1.42, 0.1, authMat);
+      authBody.userData = { layerId: 'authd' };
+      authGroup.add(authBody);
+      const vaultBezel = buildRoundedBox(1.42, 0.12, 1.48, 0.1, aluMat);
+      vaultBezel.position.y = 0.28;
+      authGroup.add(vaultBezel);
+      const vaultLed = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.055, 0.05),
+        new THREE.MeshStandardMaterial({ color: 0x2dd4bf, emissive: 0x14b8a6, emissiveIntensity: 1.0 })
+      );
+      vaultLed.position.set(0, 0.04, 0.73);
+      authGroup.add(vaultLed);
+      const keyhole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 20), darkMetalMat);
+      keyhole.position.set(0, 0.36, 0);
+      authGroup.add(keyhole);
+      scene.add(authGroup);
+
+      /* ---------------- PACKET REPLAY CURVES & GLOWING CAPSULES ---------------- */
+      const authCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-1.55, 2.35, 0.45),
+        new THREE.Vector3(-1.55, 0.35, 0.45),
+        new THREE.Vector3(-1.55, -1.65, 0.45),
+        new THREE.Vector3(0.45, -1.65, 0.35),
+        new THREE.Vector3(2.92, 0.15, 0.12),
+        new THREE.Vector3(4.65, 0.15, 0.12)
+      ]);
+
+      const nebusecCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.95, 2.85, 0.38),   // Step 1: Chromium PDF Escape
+        new THREE.Vector3(2.15, 2.0, 1.05),
+        new THREE.Vector3(2.92, 0.35, 0.45),   // Step 2: Bodiless GET/HEAD/OPTIONS
+        new THREE.Vector3(4.45, 0.3, 0.85),
+        new THREE.Vector3(0.65, 0.15, -0.55),  // Step 3: Shared kernel escape
+        new THREE.Vector3(0.25, -1.9, -0.45)
+      ]);
+
+      const authTube = new THREE.Mesh(
+        new THREE.TubeGeometry(authCurve, 56, 0.028, 10, false),
+        new THREE.MeshBasicMaterial({ color: 0x0f766e, transparent: true, opacity: 0.22 })
+      );
+      scene.add(authTube);
+
+      const nebuTube = new THREE.Mesh(
+        new THREE.TubeGeometry(nebusecCurve, 56, 0.03, 10, false),
+        new THREE.MeshBasicMaterial({ color: 0xb91c1c, transparent: true, opacity: 0.26 })
+      );
+      scene.add(nebuTube);
+
+      const packetPool = [];
+      for (let i = 0; i < 4; i++) {
+        const grp = new THREE.Group();
+        const coreMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, emissive: 0x0f766e, emissiveIntensity: 0.75, roughness: 0.15 });
+        const core = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 20), coreMat);
+        const haloMat = new THREE.MeshBasicMaterial({ color: 0x0f766e, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+        const halo = new THREE.Mesh(new THREE.RingGeometry(0.145, 0.19, 24), haloMat);
+        grp.add(core, halo);
+        grp.visible = false;
+        scene.add(grp);
+        packetPool.push({ grp, core, coreMat, halo, haloMat, offset: i * 0.25 });
+      }
+
+      /* ---------------- PROJECTED HTML PINS ---------------- */
+      const pinAnchors = [
+        { layer: 'runtime', pos: new THREE.Vector3(-2.6, 2.75, 1.7) },
+        { layer: 'kernel', pos: new THREE.Vector3(-2.6, 0.35, 1.7) },
+        { layer: 'sentinel', pos: new THREE.Vector3(3.45, 0.78, 0.2) },
+        { layer: 'authd', pos: new THREE.Vector3(-1.55, -1.15, 1.25) },
+        { layer: 'control', pos: new THREE.Vector3(2.3, -1.95, 1.7) }
+      ];
+
+      const pinElements = pinAnchors.map((a) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'slab-pin';
+        btn.dataset.layer = a.layer;
+        btn.textContent = data.layers[a.layer].pinVuln;
+        btn.addEventListener('click', () => {
+          state.selectedLayer = a.layer;
+          renderInspector();
+          focusLayer(a.layer);
+        });
+        overlay.appendChild(btn);
+        return { ...a, el: btn };
+      });
+
+      function syncPinLabels() {
+        const isHard = state.mode === 'hardened';
+        pinElements.forEach((p) => {
+          const l = data.layers[p.layer];
+          p.el.textContent = isHard ? l.pinHard : l.pinVuln;
+          p.el.dataset.tone = isHard ? l.toneHard : l.toneVuln;
+          p.el.classList.toggle('is-selected', p.layer === state.selectedLayer);
+        });
+      }
+
+      // Raycasting click-to-inspect
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let pointerDown = { x: 0, y: 0 };
+      const pickables = [
+        runtimeSlab.userData.mesh,
+        kernelSlab.userData.mesh,
+        controlSlab.userData.mesh,
+        gateGlass,
+        leftPier,
+        rightPier,
+        lintel,
+        authBody,
+        browserBody,
+        pdfShell
+      ];
+
+      canvas.addEventListener('pointerdown', (e) => {
+        pointerDown = { x: e.clientX, y: e.clientY };
+      });
+      canvas.addEventListener('pointerup', (e) => {
+        const dist = Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y);
+        if (dist > 6) return;
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(pickables, false);
+        if (hits.length > 0 && hits[0].object.userData.layerId) {
+          state.selectedLayer = hits[0].object.userData.layerId;
+          renderInspector();
+        }
+      });
+
+      function resize() {
+        const w = wrap.clientWidth;
+        const h = Math.max(wrap.clientHeight, 1);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+      new ResizeObserver(resize).observe(wrap);
+      resize();
+
+      // Morph targets (0 = vulnerable, 1 = hardened)
+      let targetMorph = 0;
+      let currentMorph = 0;
+      let replayProgress = 0;
+      let camTween = null;
+
+      function goToCamera(posArr, tgtArr) {
+        if (prefersReducedMotion || !window.gsap) {
+          camera.position.set(posArr[0], posArr[1], posArr[2]);
+          controls.target.set(tgtArr[0], tgtArr[1], tgtArr[2]);
+          controls.update();
+          return;
+        }
+        if (camTween) camTween.kill();
+        camTween = window.gsap.to(camera.position, {
+          x: posArr[0], y: posArr[1], z: posArr[2],
+          duration: 0.85,
+          ease: 'power2.out'
+        });
+        window.gsap.to(controls.target, {
+          x: tgtArr[0], y: tgtArr[1], z: tgtArr[2],
+          duration: 0.85,
+          ease: 'power2.out'
+        });
+      }
+
+      function focusLayer(layerId) {
+        const map = {
+          runtime: [[6.5, 5.1, 6.6], [0, 2.55, 0]],
+          kernel: [[7.8, 1.5, 6.3], [0, 0.15, 0]],
+          sentinel: [[7.9, 1.7, 5.2], [2.4, 0.15, 0.12]],
+          authd: [[-6.5, 0.9, 6.1], [-1.2, -1.65, 0.4]],
+          control: [[-6.9, 1.2, 7.2], [0, -2.25, 0]]
+        };
+        const target = map[layerId];
+        if (target) goToCamera(target[0], target[1]);
+      }
+
+      function setMode(nextMode) {
+        targetMorph = nextMode === 'hardened' ? 1 : 0;
+        syncPinLabels();
+      }
+
+      function startReplay(mode) {
+        replayProgress = 0;
+        packetPool.forEach((p) => { p.grp.visible = mode !== 'idle'; });
+      }
+
+      const cDanger = new THREE.Color(0xb91c1c);
+      const cDangerSoft = new THREE.Color(0xfecaca);
+      const cAmber = new THREE.Color(0xb45309);
+      const cAmberSoft = new THREE.Color(0xfde68a);
+      const cAccent = new THREE.Color(0x0f766e);
+      const cAccentSoft = new THREE.Color(0x99f6e4);
+
+      const clock = new THREE.Clock();
+      const proj = new THREE.Vector3();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const t = clock.elapsedTime;
+
+        const lerpRate = prefersReducedMotion ? 1 : Math.min(1, dt * 4.5);
+        currentMorph += (targetMorph - currentMorph) * lerpRate;
+
+        // Slab Y spacing expands cleanly in hardened mode
+        runtimeSlab.position.y = 2.45 + currentMorph * 0.42;
+        kernelSlab.position.y = 0.15 + currentMorph * 0.12;
+        controlSlab.position.y = -2.25 - currentMorph * 0.24;
+        authGroup.position.y = -1.66 - currentMorph * 0.24;
+
+        rods.forEach((rod) => {
+          rod.scale.y = 1 + currentMorph * 0.13;
+        });
+
+        // Morph material colors smoothly
+        runtimeSlab.userData.baseMat.color.lerpColors(cDangerSoft, cAccentSoft, currentMorph);
+        runtimeSlab.userData.line.material.color.lerpColors(cDanger, cAccent, currentMorph);
+        kernelSlab.userData.baseMat.color.lerpColors(cAmberSoft, cAccentSoft, currentMorph);
+        kernelSlab.userData.line.material.color.lerpColors(cAmber, cAccent, currentMorph);
+        sentMat.color.lerpColors(cDanger, cAccent, currentMorph);
+        statusLed.material.color.lerpColors(cDanger, cAccent, currentMorph);
+        statusLed.material.emissive.lerpColors(cDanger, cAccent, currentMorph);
+        cgroupCollar.material.color.lerpColors(cAmber, cAccent, currentMorph);
+
+        // Reveal Hardened Firecracker dual rings & ephemeral PDF pod
+        hyperMat.opacity = currentMorph * 0.85;
+        hyperGroup.scale.setScalar(0.9 + currentMorph * 0.12);
+        pdfShellMat.opacity = currentMorph * 0.72;
+        pdfDoc.material.opacity = currentMorph * 0.92;
+        pdfEdges.material.opacity = currentMorph * 0.88;
+        pdfPodGroup.position.set(1.0 + currentMorph * 2.85, 2.45 + currentMorph * 0.52, 0.35 + currentMorph * 0.65);
+
+        // Subtle weightless studio motion
+        if (!state.isPaused && !prefersReducedMotion) {
+          runtimeSlab.position.y += Math.sin(t * 1.1) * 0.032;
+          pdfPodGroup.position.y += Math.cos(t * 1.35) * 0.045;
+          hyperInner.rotation.z = t * 0.25;
+          statusLed.material.emissiveIntensity = 0.75 + Math.sin(t * 3.0) * 0.25;
+        }
+
+        // Packet replay animation
+        if (state.replayMode !== 'idle') {
+          if (!state.isPaused) {
+            replayProgress = (replayProgress + dt * (state.replayMode === 'authd' ? 0.28 : 0.22)) % 1;
+          }
+          const isHard = state.mode === 'hardened';
+          const curve = state.replayMode === 'authd' ? authCurve : nebusecCurve;
+          authTube.material.opacity = state.replayMode === 'authd' ? 0.65 : 0.14;
+          nebuTube.material.opacity = state.replayMode === 'nebusec' ? 0.72 : 0.12;
+
+          packetPool.forEach((p, idx) => {
+            p.grp.visible = true;
+            let u = (replayProgress + p.offset) % 1;
+            let hex = 0xb91c1c;
+            if (state.replayMode === 'nebusec' && isHard && u > 0.55) {
+              u = 0.55 - (u - 0.55) * 0.45;
+              hex = 0xb45309;
+            } else if (state.replayMode === 'authd') {
+              hex = u > 0.52 ? 0x0f766e : 0x64748b;
+            }
+            p.coreMat.color.setHex(hex);
+            p.coreMat.emissive.setHex(hex);
+            p.haloMat.color.setHex(hex);
+            curve.getPointAt(u, p.grp.position);
+            p.halo.lookAt(camera.position);
+            if (!prefersReducedMotion) {
+              const s = 1 + Math.sin(t * 6 + idx) * 0.15;
+              p.halo.scale.setScalar(s);
+            }
+
+            if (idx === 0) {
+              if (state.replayMode === 'authd') {
+                const msg = u < 0.48
+                  ? '<strong>hatch-authd Replay (1/2):</strong> Runtime Cell sends stand-in surrogate token.'
+                  : '<strong>hatch-authd Replay (2/2):</strong> Real OAuth credential swapped only at network boundary.';
+                updateTelemetry(msg, 'safe');
+              } else if (isHard) {
+                const msg = u < 0.45
+                  ? '<strong>Hardened Defense (1/2):</strong> Ephemeral PDF sandbox contains Chromium exploit.'
+                  : '<strong>Hardened Defense (2/2):</strong> Terminating L7 proxy deflects bodiless GET/HEAD/OPTIONS probe.';
+                updateTelemetry(msg, 'safe');
+              } else {
+                const stepMsg = u < 0.33
+                  ? '<strong>NebuSec Step 1/3:</strong> Outdated Chromium PDF export IPC sandbox escape.'
+                  : u < 0.68
+                    ? '<strong>NebuSec Step 2/3:</strong> Bodiless GET/HEAD/OPTIONS exfil under entropy/volume thresholds.'
+                    : '<strong>NebuSec Step 3/3:</strong> Shared-kernel container escape bypasses cgroup eBPF hook.';
+                updateTelemetry(stepMsg, 'danger');
+              }
+            }
+          });
+        } else {
+          authTube.material.opacity = 0.2;
+          nebuTube.material.opacity = state.mode === 'hardened' ? 0.1 : 0.26;
+          packetPool.forEach((p) => { p.grp.visible = false; });
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+
+        // Project HTML labels cleanly inside viewport bounds
+        const vw = wrap.clientWidth;
+        const vh = wrap.clientHeight;
+        pinElements.forEach((p) => {
+          proj.copy(p.pos);
+          if (p.layer === 'runtime') proj.y = runtimeSlab.position.y + 0.4;
+          if (p.layer === 'kernel') proj.y = kernelSlab.position.y + 0.28;
+          if (p.layer === 'control') proj.y = controlSlab.position.y + 0.4;
+          proj.project(camera);
+          const visible = proj.z < 1 && proj.x > -1.05 && proj.x < 1.05 && proj.y > -1.05 && proj.y < 1.05;
+          if (!visible) {
+            p.el.style.opacity = '0';
+            p.el.style.pointerEvents = 'none';
+            return;
+          }
+          const rawX = (proj.x * 0.5 + 0.5) * vw;
+          const rawY = (-proj.y * 0.5 + 0.5) * vh;
+          const halfW = (p.el.offsetWidth || 80) * 0.5;
+          const halfH = (p.el.offsetHeight || 20) * 0.5;
+          const bottomPad = vw < 520 ? 64 : 50;
+          const x = Math.max(halfW + 8, Math.min(vw - halfW - 8, rawX));
+          const y = Math.max(halfH + 36, Math.min(vh - halfH - bottomPad, rawY));
+          p.el.style.opacity = '1';
+          p.el.style.pointerEvents = 'auto';
+          p.el.style.transform = `translate(-50%, -50%) translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+        });
+      }
+
+      syncPinLabels();
+      animate();
+
+      return { setMode, goToCamera, focusLayer, startReplay };
+    }
+
+    /* =====================================================================
+       GSAP 3.15.1 SCROLLTRIGGER REVEALS (Graceful fallback if offline)
+       ===================================================================== */
+    function initScrollMotion() {
+      if (prefersReducedMotion || !window.gsap || !window.ScrollTrigger) return;
+      window.gsap.registerPlugin(window.ScrollTrigger);
+
+      // Gentle editorial section stagger reveals
+      window.gsap.utils.toArray('.diff-card, .metric-card, .check-card').forEach((el) => {
+        window.gsap.from(el, {
+          y: 16,
+          opacity: 0,
+          duration: 0.45,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: el,
+            start: 'top 92%',
+            once: true
+          }
+        });
+      });
+
+      // ScrollTrigger waypoints gently guide camera along the architectural narrative
+      window.ScrollTrigger.create({
+        trigger: '#bypasses',
+        start: 'top 75%',
+        onEnter: () => {
+          if (sceneApi && state.replayMode === 'idle') setWaypoint('kernel');
+        },
+        onLeaveBack: () => {
+          if (sceneApi && state.replayMode === 'idle') setWaypoint('overview');
+        }
+      });
+    }
+
+    /* =====================================================================
+       BOOT
+       ===================================================================== */
+    renderLayerChips();
+    renderWaypoints();
+    renderBypassDiffs();
+    renderOS();
+    renderChecklist();
+    renderVerdict();
+    renderInspector();
+    bindControls();
+
+    sceneApi = init3DScene();
+    updateTelemetry();
+
+    // Defer GSAP setup until deferred CDN scripts finish loading
+    if (document.readyState === 'complete') {
+      initScrollMotion();
+    } else {
+      window.addEventListener('load', initScrollMotion, { once: true });
+    }
+  </script>
+</body>
+</html>
